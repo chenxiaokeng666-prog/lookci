@@ -24,7 +24,7 @@ const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 const SAFE_RUN = /^[A-Za-z0-9-]+$/;
 
 function check(kind: "screen" | "run", value: string): string {
-  if (!(kind === "screen" ? SAFE_KEY : SAFE_RUN).test(value)) throw new Error(`Invalid ${kind} name ${JSON.stringify(value)}`);
+  if (typeof value !== "string" || !(kind === "screen" ? SAFE_KEY : SAFE_RUN).test(value)) throw new Error(`Invalid ${kind} name ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -49,8 +49,13 @@ export function openStore(root = ".lookci") {
     const id = runId ?? (await latestRunId());
     const file = join(runDir(id), "run.json");
     if (!(await exists(file))) throw new Error(`Unknown run ${JSON.stringify(id)}`);
+    // run.json is on disk and editable: a trust boundary. Every path is later built from these fields.
     const meta = await readJson<RunMeta>(file);
-    Object.keys(meta.screens).forEach((k) => check("screen", k)); // run.json is on disk, editable: a trust boundary
+    const isObj = (v: unknown): v is object => typeof v === "object" && v !== null && !Array.isArray(v);
+    if (!isObj(meta) || meta.runId !== id || !isObj(meta.screens) || !Object.values(meta.screens).every(isObj))
+      throw new Error(`Corrupt run.json in run ${JSON.stringify(id)}`);
+    check("run", meta.fingerprintId);
+    Object.keys(meta.screens).forEach((k) => check("screen", k));
     return meta;
   }
 

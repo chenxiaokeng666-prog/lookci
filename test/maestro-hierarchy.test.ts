@@ -36,3 +36,11 @@ test("a JSON log line before the tree is not mistaken for the tree; truncated ou
   assert.equal(fromMaestroHierarchy(`{"level":"info"}\nConfig: {}\n${json}\n`).label, "Hi");
   assert.throws(() => fromMaestroHierarchy(json.slice(0, -2)), /maestro hierarchy/);
 });
+
+test("an object with a wrongly shaped attributes or children field is not the tree", () => {
+  const tree = '{\n  "attributes": { "text": "Hi", "bounds": "[0,0][10,10]" },\n  "children": []\n}';
+  for (const log of ['{"attributes": null}', '{"children": 3}', '{"children": ["x"]}', '{"children": [null]}']) {
+    assert.equal(fromMaestroHierarchy(`${log}\n${tree}`).label, "Hi", log);
+    assert.throws(() => fromMaestroHierarchy(log), /Could not read/, log);
+  }
+});

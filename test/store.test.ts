@@ -199,3 +199,28 @@ test("run.json is a trust boundary: unsafe screen keys and unfinished runs are r
   await assert.rejects(auditRun(store, crashed), /did not finish/);
   await assert.rejects(store.writeIntent(crashed, "a", "x"), /did not finish/);
 });
+
+test("run.json fields are validated: runId must match its folder, ids are strings, screens is an object of objects", async () => {
+  const store = await freshStore();
+  const W2 = png(10, 10, W);
+  const r = await run(store, { home: { png: W2, tree: tree("Save") } });
+  const other = await run(store, { home: { png: W2, tree: tree("Save") } });
+  const file = join(store.root, "runs", r, "run.json");
+  const good = JSON.parse(await readFile(file, "utf8"));
+  const bad = [
+    { runId: other }, // would redirect reads, intent and accept to another run
+    { runId: "../x" },
+    { runId: null },
+    { fingerprintId: "../../x" },
+    { fingerprintId: null },
+    { screens: null },
+    { screens: ["home"] },
+    { screens: { home: null } },
+  ];
+  for (const patch of bad) {
+    await writeFile(file, JSON.stringify({ ...good, ...patch }));
+    await assert.rejects(store.readRun(r), /run\.json|Invalid/, JSON.stringify(patch));
+  }
+  await writeFile(file, "null");
+  await assert.rejects(store.readRun(r), /run\.json/);
+});

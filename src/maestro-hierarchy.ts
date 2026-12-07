@@ -28,6 +28,12 @@ function convert(raw: RawNode): A11yNode {
   return node;
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNode = (v: unknown): v is RawNode =>
+  isObj(v) &&
+  (v.attributes === undefined || isObj(v.attributes)) &&
+  (v.children === undefined || (Array.isArray(v.children) && v.children.every(isNode)));
+
 export function fromMaestroHierarchy(stdout: string): A11yNode {
   // Maestro may log lines around the JSON: try objects that start and end on their own lines,
   // and accept only a hierarchy-shaped root (a JSON log line is not the tree).
@@ -41,7 +47,7 @@ export function fromMaestroHierarchy(stdout: string): A11yNode {
       } catch {
         continue;
       }
-      if (typeof raw === "object" && raw !== null && ("attributes" in raw || "children" in raw)) return convert(raw as RawNode);
+      if (isNode(raw) && ("attributes" in raw || "children" in raw)) return convert(raw);
     }
   }
   throw new Error(`Could not read \`maestro hierarchy\` output: ${stdout.slice(0, 200)}`);
