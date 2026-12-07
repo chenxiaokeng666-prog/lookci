@@ -28,15 +28,15 @@ const modes = [
   <figure class="wb-phone-col">
     <div class="phone wb-phone">
       <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="Journaly performance screen, baseline vs PR">
-        <img class="only-light wb-base" src="/screens/performance-light.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" fetchpriority="high" decoding="async" />
-        <img class="only-dark wb-base" src="/screens/performance-dark.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" decoding="async" />
+        <img class="only-light wb-base" src="/screens/performance-light.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" fetchpriority="high" decoding="async" draggable="false" />
+        <img class="only-dark wb-base" src="/screens/performance-dark.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" decoding="async" draggable="false" />
         <div class="wb-layer wb-pr" aria-hidden="true">
-          <img class="only-light" src="/screens/performance-light-pr.webp" width="460" height="1000" alt="" decoding="async" />
-          <img class="only-dark" src="/screens/performance-dark-pr.webp" width="460" height="1000" alt="" decoding="async" />
+          <img class="only-light" src="/screens/performance-light-pr.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
+          <img class="only-dark" src="/screens/performance-dark-pr.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
         </div>
         <div class="wb-layer wb-diff" aria-hidden="true">
-          <img class="only-light" src="/screens/performance-light-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" />
-          <img class="only-dark" src="/screens/performance-dark-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" />
+          <img class="only-light" src="/screens/performance-light-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
+          <img class="only-dark" src="/screens/performance-dark-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
         </div>
         <div class="wb-mask" aria-hidden="true"></div>
         <input class="wb-range" type="range" min="0" max="100" value="50" aria-label="Scrub between baseline and PR" />
@@ -130,8 +130,9 @@ const modes = [
   .wb-phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.875rem; }
   .wb-phone { width: min(300px, 76vw); }
   .wb-screen { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .wb-screen img { pointer-events: none; -webkit-user-drag: none; user-select: none; }
 
-  .wb-layer { position: absolute; inset: 0; }
+  .wb-layer { position: absolute; inset: 0; pointer-events: none; }
   .wb-pr { clip-path: inset(0 0 0 var(--split)); }
   .wb-diff { opacity: 0; transition: opacity 240ms ease; }
   .wb-base { transition: filter 240ms ease, opacity 240ms ease; }
@@ -270,16 +271,31 @@ const modes = [
       const r = screen.getBoundingClientRect();
       setSplit(((e.clientX - r.left) / r.width) * 100);
     };
+    let dragging = false;
+    screen.addEventListener("dragstart", (e) => e.preventDefault());
     screen.addEventListener("pointerdown", (e) => {
       if (root.dataset.mode !== "slide") return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
       touched = true;
-      screen.setPointerCapture(e.pointerId);
+      dragging = true;
+      try { screen.setPointerCapture(e.pointerId); } catch {}
       fromEvent(e);
       range.focus({ preventScroll: true });
     });
     screen.addEventListener("pointermove", (e) => {
-      if (screen.hasPointerCapture(e.pointerId)) fromEvent(e);
+      if (!dragging) return;
+      e.preventDefault();
+      fromEvent(e);
     });
+    const stopDrag = (e: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      try { if (screen.hasPointerCapture(e.pointerId)) screen.releasePointerCapture(e.pointerId); } catch {}
+    };
+    screen.addEventListener("pointerup", stopDrag);
+    screen.addEventListener("pointercancel", stopDrag);
+    screen.addEventListener("lostpointercapture", () => { dragging = false; });
 
     // One gentle sweep so visitors see the phone is scrubbable.
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
