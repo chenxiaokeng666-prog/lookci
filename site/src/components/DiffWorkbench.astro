@@ -11,10 +11,10 @@ const modes = [
 // Real defects on the PR capture, boxes in % of the 460×1000 frame (measured from the pixels).
 // b = where the comment bubble sits; s = where the cursor enters from.
 const agents = [
-  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” repeats the header", fix: "− <Text>{account}</Text>" },
-  { key: "a11y", name: "A11y", color: "var(--diff-amber)", bg: "var(--diff-amber-bg)", x: 82, y: 55, w: 11.2, h: 4.8, sx: 110, sy: 40, b: "right: 5%; bottom: 45.8%;", finding: "Calendar target 36 pt, under 44", fix: "+ hitSlop={8}" },
-  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: -12, sy: 100, b: "right: 5%; top: 66.8%;", finding: "Stats grid moved 10 px down", fix: "marginTop: 26 → 16" },
-  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” 5 px off the grid", fix: "paddingLeft: 25 → 20" },
+  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” repeats the header", fix: "− <Text>{account}</Text>", p: { kind: "fill", style: "--clip: inset(17.8% 34% 80.2% 34%);" } },
+  { key: "a11y", name: "A11y", color: "var(--diff-amber)", bg: "var(--diff-amber-bg)", x: 82, y: 55, w: 11.2, h: 4.8, sx: 110, sy: 40, b: "right: 5%; bottom: 45.8%;", finding: "Calendar target 36 pt, under 44", fix: "+ hitSlop={8}", p: { kind: "ring", style: "--from: scale(0.82);" } },
+  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: -12, sy: 100, b: "right: 5%; top: 66.8%;", finding: "Stats grid moved 10 px down", fix: "marginTop: 26 → 16", p: { kind: "img", style: "--clip: inset(64% 0 6.5% 0); --from: translateY(1%);" } },
+  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” 5 px off the grid", fix: "paddingLeft: 25 → 20", p: { kind: "img", style: "--clip: inset(93.5% 0 0 0); --from: translate(1.09%, 1%);" } },
 ];
 ---
 
@@ -48,6 +48,17 @@ const agents = [
             <img class="only-light" src="/screens/performance-light-pr.webp" width="460" height="1000" alt="" fetchpriority="high" decoding="async" draggable="false" />
             <img class="only-dark" src="/screens/performance-dark-pr.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
           </div>
+          {/* Each agent's fix lands on the capture: baseline pixels slide in from where the PR put them */}
+          {agents.map((a) => (
+            <div class={`wb-layer sw-fix sw-fix-${a.p.kind}`} data-sw={a.key} data-st="idle" aria-hidden="true" style={a.p.style}>
+              {a.p.kind === "img" && (
+                <>
+                  <img class="only-light" src="/screens/performance-light.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
+                  <img class="only-dark" src="/screens/performance-dark.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
+                </>
+              )}
+            </div>
+          ))}
           <div class="wb-layer wb-diff" aria-hidden="true">
             <img class="only-light" src="/screens/performance-light-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
             <img class="only-dark" src="/screens/performance-dark-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
@@ -292,7 +303,7 @@ const agents = [
     z-index: 5;
   }
   [data-mode="swarm"] .wb-swarm { opacity: 1; visibility: visible; transition: opacity 220ms ease; }
-  .wb[data-sw-reset] .wb-swarm *, .wb[data-sw-reset] .wb-pr { transition: none !important; }
+  .wb[data-sw-reset] .wb-swarm *, .wb[data-sw-reset] .sw-fix { transition: none !important; }
   .sw-agent { position: absolute; inset: 0; }
 
   .sw-box {
@@ -428,7 +439,13 @@ const agents = [
 
   /* The pixel fix is real: the PR frame fades out and the baseline grid sits where it should */
   [data-mode="swarm"] .wb-pr { clip-path: inset(0 0 0 0); }
-  [data-mode="swarm"][data-sw-fixed] .wb-pr { opacity: 0; }
+  .sw-fix { opacity: 0; clip-path: var(--clip, none); transform: var(--from, none); transition: opacity 280ms ease, transform 700ms var(--ease-out); }
+  .wb:not([data-mode="swarm"]) .sw-fix { display: none; }
+  .sw-fix[data-st="done"], .sw-fix[data-st="pinned"] { opacity: 1; transform: none; }
+  .sw-fix-fill { background: #fff; }
+  :global([data-theme="dark"]) .sw-fix-fill { background: #0a0a0c; }
+  /* 44 pt hit target around the calendar icon (icon centre measured at 87.5%, 57.3%) */
+  .sw-fix-ring { inset: auto; left: 81.9%; top: 54.7%; width: 11.2%; aspect-ratio: 1; border-radius: 12px; border: 1.5px dashed var(--diff-amber); background: var(--diff-amber-bg); }
 
   /* Mode states */
   [data-mode="diff"] .wb-pr,
@@ -547,7 +564,6 @@ const agents = [
       timers.forEach(clearTimeout);
       timers = [];
       keys.forEach((k) => setState(k, "pinned"));
-      root.dataset.swFixed = "";
     };
 
     const play = () => {
@@ -556,20 +572,16 @@ const agents = [
       if (reduce.matches) return finish();
       // snap back to the start without animating the rewind
       root.dataset.swReset = "";
-      delete root.dataset.swFixed;
       keys.forEach((k) => setState(k, "idle"));
       void root.offsetWidth;
       delete root.dataset.swReset;
       keys.forEach((k, i) =>
         script.forEach(([t, st]) =>
-          timers.push(window.setTimeout(() => {
-            setState(k, st);
-            if (k === "pixels" && st === "done") root.dataset.swFixed = "";
-          }, 250 + i * 900 + t)),
+          timers.push(window.setTimeout(() => setState(k, st), 250 + i * 900 + t)),
         ),
       );
-      // Loop: hold the finished pins for a beat, then run again (tick waits while hidden or hovered).
-      timers.push(window.setTimeout(() => { due = true; tick(); }, 250 + (keys.length - 1) * 900 + 3900 + 3200));
+      // Loop: hold the fixed screen ~1.5 s, then run again (tick waits while hidden or hovered).
+      timers.push(window.setTimeout(() => { due = true; tick(); }, 250 + (keys.length - 1) * 900 + 3900 + 1500));
     };
 
     let due = true;
