@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
@@ -139,4 +139,50 @@ test("an unfinished run can't be accepted, so it never deletes baselines", async
   await store.writeScreen(crashed, "a", { ...plain(), stable: true });
   await assert.rejects(store.accept(crashed), /did not finish/);
   assert.deepEqual(await store.baselineKeys((await store.readRun()).fingerprintId), ["a", "b"]);
+});
+
+test("stray files in the baseline folder are ignored; an empty key list is an error", async () => {
+  const store = await freshStore();
+  const r = await run(store, { a: plain() });
+  await store.accept(r);
+  const dir = join(store.root, "baselines", (await store.readRun()).fingerprintId);
+  await writeFile(join(dir, "bad name.png"), "x");
+  assert.deepEqual(await store.baselineKeys((await store.readRun()).fingerprintId), ["a"]);
+  assert.equal((await compareRun(store, {})).results.length, 1);
+  await assert.rejects(store.accept(r, []), /No screens/);
+});
+
+test("a corrupt intent.json is an error, never silently overwritten", async () => {
+  const store = await freshStore();
+  const r = await run(store, { a: plain() });
+  await writeFile(join(store.root, "runs", r, "intent.json"), "{oops");
+  await assert.rejects(store.writeIntent(r, "a", "x"));
+  assert.equal(await readFile(join(store.root, "runs", r, "intent.json"), "utf8"), "{oops");
+});
+
+test("masking the root element hides the whole tree", async () => {
+  const store = await freshStore();
+  const rooted = (label: string): A11yNode => ({ ...tree(label), id: "root" });
+  await store.accept(await run(store, { home: { png: png(10, 10, W), tree: rooted("Save") } }));
+  const r = await compareRun(store, { runId: await run(store, { home: { png: png(10, 10, W), tree: rooted("Submit") } }), masks: ["root"] });
+  assert.equal(r.results[0]?.status, "unchanged");
+});
+
+test("an unfinished run can't be compared", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { a: plain() }));
+  const crashed = await store.createRun({ fingerprint: fp, partial: false });
+  await assert.rejects(compareRun(store, { runId: crashed }), /did not finish/);
+});
+
+test("a size change removes a stale diff image and is reported", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { a: plain() }));
+  const r = await run(store, { a: { png: png(10, 10, [0, 0, 0]), tree: tree("Save") } });
+  await compareRun(store, { runId: r });
+  await readFile(join(store.root, "runs", r, "diffs", "a.png"));
+  await store.accept(await run(store, { a: { png: png(12, 12, W), tree: tree("Save") } }));
+  const again = await compareRun(store, { runId: r });
+  assert.equal(again.results[0]?.sizeMismatch, true);
+  await assert.rejects(readFile(join(store.root, "runs", r, "diffs", "a.png")));
 });

@@ -28,13 +28,13 @@ async function flowFiles(path: string): Promise<string[]> {
   return (await readdir(path)).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => join(path, f));
 }
 
-async function changedSince(exec: Exec, ref: string): Promise<string[]> {
+async function changedSince(exec: Exec, cwd: string, ref: string): Promise<string[]> {
   // ref comes from agents (MCP) and the CLI: never let it be read as a git option.
-  if (ref.startsWith("-") || ref.includes("\0")) throw new Error(`Invalid git ref ${JSON.stringify(ref)}`);
-  // --relative: paths relative to cwd, like ls-files below and the `affected` globs.
-  const tracked = await exec("git", ["diff", "--name-only", "--relative", "--end-of-options", ref, "--"]);
-  const untracked = await exec("git", ["ls-files", "--others", "--exclude-standard"]);
-  return `${tracked}\n${untracked}`.split("\n").filter(Boolean);
+  if (!ref.trim() || ref.startsWith("-") || ref.includes("\0")) throw new Error(`Invalid git ref ${JSON.stringify(ref)}`);
+  // --relative: paths relative to cwd, like ls-files below and the `affected` globs. -z: raw non-ASCII paths.
+  const tracked = await exec("git", ["-C", cwd, "diff", "-z", "--name-only", "--relative", "--end-of-options", ref, "--"]);
+  const untracked = await exec("git", ["-C", cwd, "ls-files", "-z", "--others", "--exclude-standard"]);
+  return `${tracked}\0${untracked}`.split("\0").filter(Boolean);
 }
 
 export async function capture(
@@ -49,15 +49,18 @@ export async function capture(
   const all = flows.flatMap((f) => f.segments.map((s) => s.screen));
   const dup = all.find((s, i) => all.indexOf(s) !== i);
   if (dup) throw new Error(`duplicate screen name "${dup}" across flow files`);
+  // A run with no screens would mark every baseline missing (and `accept` would delete them).
+  if (!all.length) throw new Error(`No \`takeScreenshot: <name>\` steps in ${config.flows}`);
+  if (req.screens?.length === 0) throw new Error("No screens given; omit `screens` to capture all");
 
   let wanted: Set<string> | undefined;
-  if (req.affectedSince) {
-    const changed = await changedSince(exec, req.affectedSince);
+  if (req.affectedSince !== undefined) {
+    const changed = await changedSince(exec, cwd, req.affectedSince);
     const mapped = affectedScreens(config, changed);
     if (!mapped.length) throw new Error(`No screens are mapped to the ${changed.length} file(s) changed since ${req.affectedSince} (lookci.yml \`affected\`).`);
     wanted = new Set(mapped);
   }
-  if (req.screens?.length) wanted = new Set([...(wanted ?? []), ...req.screens]);
+  if (req.screens) wanted = new Set([...(wanted ?? []), ...req.screens]);
   const unknown = [...(wanted ?? [])].filter((s) => !all.includes(s));
   if (unknown.length) throw new Error(`Unknown screen(s): ${unknown.join(", ")}. Flows define: ${[...all].sort().join(", ")}`);
 

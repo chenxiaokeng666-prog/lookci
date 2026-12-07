@@ -8,6 +8,8 @@ export type ScreenResult = {
   status: ScreenStatus;
   /** Changed pixel fraction; absent for new/missing screens. */
   pixelRatio?: number;
+  /** Baseline and capture differ in size: no diff image. */
+  sizeMismatch?: boolean;
   stable: boolean;
   changes: A11yChange[];
 };

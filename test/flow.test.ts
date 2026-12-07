@@ -35,3 +35,13 @@ test("rejects screen names that are not safe file names, and duplicates", () => 
 test("a flow without screenshots has no segments", () => {
   assert.deepEqual(splitFlow("appId: a\n---\n- launchApp\n").segments, []);
 });
+
+test("a comment-only header is dropped, not written as null", () => {
+  const { segments } = splitFlow("# just a comment\n---\n- launchApp\n- takeScreenshot: home\n");
+  assert.equal(segments[0]?.yaml.startsWith("---\n"), true, segments[0]?.yaml);
+});
+
+test("a trailing --- keeps the commands; more than header + commands is an error", () => {
+  assert.equal(splitFlow("appId: x\n---\n- takeScreenshot: home\n---\n").segments.length, 1);
+  assert.throws(() => splitFlow("appId: x\n---\n- takeScreenshot: a\n---\n- takeScreenshot: b\n"), /header/);
+});

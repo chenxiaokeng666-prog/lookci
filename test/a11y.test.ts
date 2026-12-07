@@ -68,3 +68,12 @@ test("audit flags missing label, small target and truncation", () => {
     ["missing-label:", "small-target:Tiny", "truncated:Read more about…"],
   );
 });
+
+test("elements with different ids never pair up, by label or by position", () => {
+  const save = { role: "button", label: "Go", id: "save", frame: f(0, 100) };
+  const del = { role: "button", label: "Go", id: "delete", frame: f(0, 100) };
+  const kinds = diffA11y(screen([save]), screen([del])).map((c) => c.kind).sort();
+  assert.deepEqual(kinds, ["added", "removed"]);
+  const unlabeled = (id: string) => ({ role: "button", id, frame: f(0, 100) });
+  assert.deepEqual(diffA11y(screen([unlabeled("save")]), screen([unlabeled("delete")])).map((c) => c.kind).sort(), ["added", "removed"]);
+});

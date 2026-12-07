@@ -17,3 +17,16 @@ test("maps the (assumed, pre-S1) Maestro hierarchy into the normalized tree", as
 test("garbage input is a clear error", () => {
   assert.throws(() => fromMaestroHierarchy("Error: no device"), /maestro hierarchy/);
 });
+
+test("malformed bounds become an empty frame, never NaN", () => {
+  for (const bounds of ["[..,1][2,3]", "[1.2.3,0][4,4]"]) {
+    assert.deepEqual(fromMaestroHierarchy(JSON.stringify({ attributes: { bounds } })).frame, { x: 0, y: 0, width: 0, height: 0 });
+  }
+});
+
+test("log lines with braces before the JSON and text after it are ignored", () => {
+  const json = JSON.stringify({ attributes: { bounds: "[0,0][10,20]", text: "Hi" } });
+  const t = fromMaestroHierarchy(`Running {device}\n${json}\nUpdate available {v2}\n`);
+  assert.equal(t.label, "Hi");
+  assert.equal(t.frame.height, 20);
+});

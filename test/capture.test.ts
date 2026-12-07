@@ -26,7 +26,7 @@ function fakeMac(changedFiles = "") {
     if (cmd === "xcodebuild") return "Xcode 16.2\nBuild version 16C5032a\n";
     if (cmd === "sw_vers") return "15.2\n";
     if (cmd === "maestro" && args.includes("hierarchy")) return hierarchy;
-    if (cmd === "git" && args[0] === "diff") return changedFiles;
+    if (cmd === "git" && args.includes("diff")) return changedFiles.replaceAll("\n", "\0");
     return "";
   };
   return { exec, calls };
@@ -90,7 +90,7 @@ test("a git ref that looks like an option is rejected; refs are passed after --e
   await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "--output=/tmp/x" }), /Invalid git ref/);
   assert.ok(!mac.calls.some((c) => c.startsWith("git")));
   await capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "main" });
-  assert.ok(mac.calls.includes("git diff --name-only --relative --end-of-options main --"));
+  assert.ok(mac.calls.some((c) => c.endsWith(" diff -z --name-only --relative --end-of-options main --")));
 });
 
 test("the same screen name in two flow files is an error", async () => {
@@ -107,4 +107,24 @@ test("a run is the default run only once capture finished", async () => {
   const exec: Exec = async (cmd, args) => (cmd === "maestro" && args.includes("test") ? Promise.reject(new Error("flow failed")) : broken.exec(cmd, args));
   await assert.rejects(capture({ config, store, exec, cwd: dir }, {}), /flow failed/);
   assert.equal((await store.readRun()).runId, s.runId);
+});
+
+test("git runs in the project dir and reads NUL-separated paths", async () => {
+  const { dir, config, store } = await project('affected:\n  "src/é/**": [home]');
+  const mac = fakeMac("src/é/a.ts\n");
+  const s = await capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "main" });
+  assert.deepEqual(s.screens.map((x) => x.key), ["home"]);
+  assert.ok(mac.calls.some((c) => c.startsWith(`git -C ${dir} diff -z `)), mac.calls.join("\n"));
+  assert.ok(mac.calls.some((c) => c.startsWith(`git -C ${dir} ls-files -z `)));
+});
+
+test("empty selections and flows without screenshots fail before touching the simulator", async () => {
+  const { dir, config, store } = await project();
+  const mac = fakeMac();
+  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { screens: [] }), /screens/);
+  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: " " }), /Invalid git ref/);
+  await writeFile(join(dir, "flows", "settings.yaml"), "appId: x\n---\n- launchApp\n");
+  await writeFile(join(dir, "flows", "home.yml"), "appId: x\n---\n- launchApp\n");
+  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, {}), /takeScreenshot/);
+  assert.deepEqual(mac.calls.filter((c) => c.startsWith("xcrun")), []);
 });

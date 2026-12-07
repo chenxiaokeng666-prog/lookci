@@ -49,7 +49,7 @@ async function review(store: Store, config: Config | undefined, runId?: string):
     const imgs = [
       r.status !== "new" && img(`${base}/${r.screen}.png`, "baseline"),
       r.status !== "missing" && img(`${r.screen}.png`, "current"),
-      r.status === "changed" && r.pixelRatio && img(`diffs/${r.screen}.png`, "diff"),
+      r.status === "changed" && r.pixelRatio && !r.sizeMismatch && img(`diffs/${r.screen}.png`, "diff"),
     ].filter(Boolean);
     const changes = r.changes.map((c) => {
       const el = c.kind === "added" ? c.after : c.before;
@@ -93,7 +93,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
       return 0;
     case "capture": {
       const screens = list(values.screens);
-      const req = { ...(screens && { screens }), ...(values.affected && { affectedSince: values.affected }) };
+      const req = { ...(screens && { screens }), ...(values.affected !== undefined && { affectedSince: values.affected }) };
       console.log(captureText(await capture({ config: await loadConfig(), store }, req)));
       return 0;
     }

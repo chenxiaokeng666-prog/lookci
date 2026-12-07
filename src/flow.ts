@@ -26,8 +26,10 @@ export function splitFlow(text: string): { segments: Segment[] } {
   const docs = parseAllDocuments(text);
   const errors = docs.flatMap((d) => d.errors);
   if (errors.length) throw new Error(`Invalid flow YAML: ${errors[0]!.message}`);
-  const header = docs.length > 1 ? stringify(docs[0]!.toJS()) : "";
-  const commands: unknown = docs.at(-1)?.toJS() ?? [];
+  const parts: unknown[] = docs.map((d) => d.toJS()).filter((v) => v != null); // a trailing `---` adds an empty doc
+  if (parts.length > 2) throw new Error("Flow must be one optional header, `---`, then a list of commands");
+  const header = parts.length > 1 ? stringify(parts[0]) : "";
+  const commands = parts.at(-1) ?? [];
   if (!Array.isArray(commands)) throw new Error("Flow must end with a list of commands");
 
   const segments: Segment[] = [];

@@ -10,7 +10,8 @@ type RawNode = {
 };
 
 function parseBounds(b: string | undefined): Frame {
-  const m = /^\[(-?[\d.]+),(-?[\d.]+)\]\[(-?[\d.]+),(-?[\d.]+)\]$/.exec(b ?? "");
+  const n = String.raw`(-?\d+(?:\.\d+)?)`;
+  const m = new RegExp(String.raw`^\[${n},${n}\]\[${n},${n}\]$`).exec(b ?? "");
   if (!m) return { x: 0, y: 0, width: 0, height: 0 };
   const [x1, y1, x2, y2] = m.slice(1).map(Number) as [number, number, number, number];
   return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
@@ -28,11 +29,14 @@ function convert(raw: RawNode): A11yNode {
 }
 
 export function fromMaestroHierarchy(stdout: string): A11yNode {
-  const start = stdout.indexOf("{");
-  try {
-    if (start < 0) throw new Error("no JSON");
-    return convert(JSON.parse(stdout.slice(start)) as RawNode);
-  } catch (e) {
-    throw new Error(`Could not read \`maestro hierarchy\` output (${(e as Error).message}): ${stdout.slice(0, 200)}`);
+  // Maestro may log lines (with braces) around the JSON: try "{" from the front and "}" from the back.
+  // shortcut: quadratic on brace-heavy garbage; fine for one log line or two, revisit with the real S1 output.
+  for (let start = stdout.indexOf("{"); start >= 0; start = stdout.indexOf("{", start + 1)) {
+    for (let end = stdout.lastIndexOf("}"); end > start; end = stdout.lastIndexOf("}", end - 1)) {
+      try {
+        return convert(JSON.parse(stdout.slice(start, end + 1)) as RawNode);
+      } catch {}
+    }
   }
+  throw new Error(`Could not read \`maestro hierarchy\` output: ${stdout.slice(0, 200)}`);
 }

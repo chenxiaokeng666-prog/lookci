@@ -103,7 +103,7 @@ export function openStore(root = ".lookci") {
     },
 
     async baselineKeys(fpId: string): Promise<string[]> {
-      return (await listDir(baseDir(fpId))).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).sort();
+      return (await listDir(baseDir(fpId))).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).filter((k) => SAFE_KEY.test(k)).sort();
     },
 
     async readBaseline(fpId: string, key: string): Promise<{ png: Buffer; tree: A11yNode }> {
@@ -120,6 +120,7 @@ export function openStore(root = ".lookci") {
     async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
       const meta = await readRun(runId);
       if (meta.complete === false) throw new Error(`Run ${meta.runId} did not finish capturing; capture again before accepting.`);
+      if (keys?.length === 0) throw new Error("No screens given; omit --screen to accept the whole run");
       const baseline = await store.baselineKeys(meta.fingerprintId);
       const inRun = (k: string) => Object.hasOwn(meta.screens, k);
       const chosen = keys ? keys.map((k) => check("screen", k)) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];
@@ -149,12 +150,17 @@ export function openStore(root = ".lookci") {
 
     async readIntent(runId?: string): Promise<Record<string, string>> {
       const meta = await readRun(runId);
-      return readJson<Record<string, string>>(join(runDir(meta.runId), "intent.json")).catch(() => ({}));
+      return readJson<Record<string, string>>(join(runDir(meta.runId), "intent.json")).catch((e: NodeJS.ErrnoException) =>
+        e.code === "ENOENT" ? {} : Promise.reject(new Error(`Run ${meta.runId} has an unreadable intent.json: ${e.message}`)),
+      );
     },
 
-    async writeDiffImage(runId: string, key: string, png: Buffer): Promise<void> {
+    /** `png` undefined removes a stale diff image (sizes differ, nothing to draw). */
+    async writeDiffImage(runId: string, key: string, png: Buffer | undefined): Promise<void> {
+      const file = join(runDir(runId), "diffs", `${check("screen", key)}.png`);
+      if (!png) return rm(file, { force: true });
       await mkdir(join(runDir(runId), "diffs"), { recursive: true });
-      await writeFile(join(runDir(runId), "diffs", `${check("screen", key)}.png`), png);
+      await writeFile(file, png);
     },
   };
   return store;
@@ -178,6 +184,7 @@ export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number):
 
 /** The tree without masked elements and everything inside them. */
 function stripMasked(n: A11yNode, ids: Set<string>): A11yNode {
+  if (n.id && ids.has(n.id)) return { role: "other", frame: n.frame };
   const children = n.children?.filter((c) => !(c.id && ids.has(c.id))).map((c) => stripMasked(c, ids));
   return children ? { ...n, children } : n;
 }
@@ -189,6 +196,7 @@ export async function compareRun(
   opts: { runId?: string; masks?: string[]; tolerance?: number },
 ): Promise<{ run: RunMeta; results: ScreenResult[]; noBaselineFor?: string }> {
   const run = await store.readRun(opts.runId);
+  if (run.complete === false) throw new Error(`Run ${run.runId} did not finish capturing; capture again.`);
   const baseline = await store.baselineKeys(run.fingerprintId);
   const maskIds = new Set(opts.masks ?? []);
   const keys = [...new Set([...Object.keys(run.screens), ...(run.partial ? [] : baseline)])].sort();
@@ -209,10 +217,10 @@ export async function compareRun(
     const tree = JSON.parse((await store.readScreen(run.runId, screen, "a11y")).toString("utf8")) as A11yNode;
     const masks = [...maskRects(base.tree, maskIds, pngWidth(base.png)), ...maskRects(tree, maskIds, pngWidth(png))];
     const pixels = diffPixels(base.png, png, { masks });
-    if (pixels.diffPng) await store.writeDiffImage(run.runId, screen, pixels.diffPng);
+    await store.writeDiffImage(run.runId, screen, pixels.diffPng);
     const changes = diffA11y(stripMasked(base.tree, maskIds), stripMasked(tree, maskIds));
     const changed = pixels.ratio > (opts.tolerance ?? 0) || changes.length > 0;
-    results.push({ screen, status: changed ? "changed" : "unchanged", pixelRatio: pixels.ratio, stable: captured.stable, changes });
+    results.push({ screen, status: changed ? "changed" : "unchanged", pixelRatio: pixels.ratio, ...(pixels.sizeMismatch && { sizeMismatch: true }), stable: captured.stable, changes });
   }
   return { run, results, ...(baseline.length ? {} : { noBaselineFor: run.fingerprintId }) };
 }

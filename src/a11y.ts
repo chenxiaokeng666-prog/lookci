@@ -79,13 +79,15 @@ export function diffA11y(beforeTree: A11yNode, afterTree: A11yNode): A11yChange[
   const firstFree = (ok: (a: A11yElement) => boolean) => after.findIndex((a, j) => !taken.has(j) && ok(a));
 
   pass((b) => (b.id ? firstFree((a) => a.id === b.id) : -1));
-  pass((b) => (b.label ? firstFree((a) => a.role === b.role && a.label === b.label) : -1));
+  // Two different ids are two different elements, however alike they look.
+  const idsAgree = (a: A11yElement, b: A11yElement) => !(a.id && b.id && a.id !== b.id);
+  pass((b) => (b.label ? firstFree((a) => a.role === b.role && a.label === b.label && idsAgree(a, b)) : -1));
   pass((b) => {
     const cb = center(b.frame);
     let best = -1;
     let bestDist = NEAR_PT;
     after.forEach((a, j) => {
-      if (taken.has(j) || a.role !== b.role) return;
+      if (taken.has(j) || a.role !== b.role || !idsAgree(a, b)) return;
       const ca = center(a.frame);
       const d = Math.hypot(ca.x - cb.x, ca.y - cb.y);
       if (d <= bestDist) [best, bestDist] = [j, d];

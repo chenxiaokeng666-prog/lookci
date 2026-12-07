@@ -70,6 +70,29 @@ test("review handles a screen named like an Object.prototype member", async () =
   assert.equal(rv.code, 0, rv.out);
 });
 
+test("accept with an empty --screen list fails instead of accepting nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r1, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  assert.equal(run(dir, "accept", "--screen", ",").code, 1);
+});
+
+test("review shows no diff image when the screen size changed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r1, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  run(dir, "accept");
+  const r2 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r2, "home", { png: png(12, 12, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r2);
+  assert.equal(run(dir, "review").code, 0);
+  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8"), /diffs\/home\.png/);
+});
+
 test("unknown command prints usage and exits 2", () => {
   const r = run(tmpdir(), "nope");
   assert.equal(r.code, 2);
