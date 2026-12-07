@@ -568,10 +568,24 @@ const agents = [
           }, 250 + i * 900 + t)),
         ),
       );
+      // Loop: hold the finished pins for a beat, then run again (tick waits while hidden or hovered).
+      timers.push(window.setTimeout(() => { due = true; tick(); }, 250 + (keys.length - 1) * 900 + 3900 + 3200));
     };
 
-    const setFocus = (key?: string) =>
+    let due = true;
+    let visible = false;
+    let hovering = false;
+    const tick = () => {
+      if (!due || root.dataset.mode !== "swarm" || !visible || hovering || document.hidden) return;
+      due = false;
+      play();
+    };
+
+    const setFocus = (key?: string) => {
       keys.forEach((k) => parts(k).forEach((el) => (k === key ? (el.dataset.focus = "") : delete el.dataset.focus)));
+      hovering = !!key;
+      tick();
+    };
     for (const el of root.querySelectorAll<HTMLElement>("[data-sw-target], [data-sw-item]")) {
       const key = el.dataset.swTarget ?? el.dataset.swItem!;
       const hit = el.matches("[data-sw-item]") ? el.querySelector<HTMLElement>(".ro-row")! : el;
@@ -582,15 +596,12 @@ const agents = [
     }
     root.querySelector("[data-sw-replay]")?.addEventListener("click", play);
 
-    // Start when the phone is actually on screen, once.
-    let played = false;
-    new IntersectionObserver((entries, io) => {
-      if (!entries.some((e) => e.isIntersecting) || played) return;
-      played = true;
-      io.disconnect();
-      if (root.dataset.mode === "swarm") play();
-      else finish();
+    // Run only while the phone is on screen and the tab is visible.
+    new IntersectionObserver((entries) => {
+      visible = entries.some((e) => e.isIntersecting);
+      tick();
     }, { threshold: 0.75 }).observe(screen);
+    document.addEventListener("visibilitychange", tick);
 
     // ---------- Slide / Diff / Mask ----------
     const setSplit = (pct: number) => {
@@ -622,7 +633,10 @@ const agents = [
       setFocus();
       tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === mode)));
       range.disabled = mode !== "slide";
-      if (mode === "swarm") return;
+      if (mode === "swarm") {
+        due = true;
+        return tick();
+      }
       if (timers.length) finish();
       if (mode === "slide") sweepOnce();
     };
