@@ -30,7 +30,7 @@ const commands = [
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
   { cmd: "diff", args: "[--run <id>]", desc: "Compare with baselines", tag: "exit 1 on change" },
   { cmd: "review", args: "[--run <id>]", desc: "Write a local review.html" },
-  { cmd: "audit", args: "[--run <id>]", desc: "Labels, 44×44 pt targets, truncation", tag: "exit 1 on finding" },
+  { cmd: "audit", args: "[--run <id>]", desc: "Labels, 44×44 pt targets, clipped, truncated", tag: "exit 1 on finding" },
   { cmd: "accept", args: "[--run <id>] [--screen a,b]", desc: "Promote a run to baseline", human: true },
   { cmd: "mcp", args: "", desc: "MCP server on stdio for agents" },
 ];
@@ -446,19 +446,25 @@ const licenses = [
     flex: 1;
     display: flex;
     align-items: center;
-    padding: 0 0.75rem;
+    padding: 0 0.5rem;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 10.5px;
     font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
   }
-  .lic-a { flex: 1.4; background-color: var(--fg); color: var(--bg); }
-  .lic-b { background-color: var(--well); color: var(--fg); border-left: 1px solid var(--border-strong); }
+  .lic-a { flex: 1.15; background-color: var(--fg); color: var(--bg); }
+  .lic-b { flex: 1.2; background-color: var(--well); color: var(--fg); border-left: 1px solid var(--border-strong); }
   .lic-c {
+    flex: 1;
     color: var(--fg-muted);
     border-left: 1px solid var(--border-strong);
     background-image: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 7px);
+  }
+  @media (min-width: 40rem) {
+    .lic-seg { padding: 0 0.75rem; font-size: 11.5px; }
+    .lic-a { flex: 1.4; }
+    .lic-b { flex: 1; }
   }
 
   .next-link {

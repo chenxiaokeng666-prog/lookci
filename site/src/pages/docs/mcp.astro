@@ -30,7 +30,7 @@ const tools = [
   { name: "capture", params: ["screens?: string[]", "affectedSince?: git-ref"], ret: "run id + settle status per screen" },
   { name: "diff", params: ["runId?"], ret: "text: CHANGED · unchanged · NEW · MISSING, with ~ - + ↕ lines" },
   { name: "screen", params: ["screen", 'kind: current | baseline | diff | a11y', "runId?"], ret: "PNG, or the a11y tree as JSON" },
-  { name: "audit", params: ["runId?"], ret: "missing-label · small-target < 44 pt · truncated" },
+  { name: "audit", params: ["runId?"], ret: "missing-label · small-target < 44 pt · clipped · truncated" },
   { name: "explain_intent", params: ["screen", "note", "runId?"], ret: "ack; note shown to the reviewer" },
   { name: "pr_status", params: ["pr: number"], ret: "portal check state + comments", m2: true },
 ];
@@ -297,7 +297,7 @@ const tools = [
   .pchip-m2 { color: var(--fg-subtle); border-style: dashed; background-color: transparent; }
   .pchip-never { color: var(--diff-red); background-color: var(--diff-red-bg); border-color: var(--diff-red-border); }
 
-  :global(.skill-block pre) { max-height: 26rem; white-space: pre-wrap; }
+  :global(.skill-block pre) { white-space: pre-wrap; }
 
   .next-link { display: flex; flex-direction: column; gap: 0.25rem; padding: 2rem 1.25rem; }
   @media (min-width: 40rem) { .next-link { padding: 2.5rem; } }
