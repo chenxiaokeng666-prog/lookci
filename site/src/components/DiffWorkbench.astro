@@ -11,10 +11,10 @@ const modes = [
 // Real defects on the PR capture, boxes in % of the 460×1000 frame (measured from the pixels).
 // b = where the comment bubble sits; s = where the cursor enters from.
 const agents = [
-  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” repeats the header", fix: "− <Text>{account}</Text>", p: { kind: "fill", style: "--clip: inset(17.8% 34% 80.2% 34%);" } },
+  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” appears twice, stacked", fix: "− <Text>{account}</Text>", p: { kind: "fill", style: "--clip: inset(17.8% 34% 80.2% 34%);" } },
   { key: "a11y", name: "A11y", color: "var(--diff-amber)", bg: "var(--diff-amber-bg)", x: 82, y: 55, w: 11.2, h: 4.8, sx: 110, sy: 40, b: "right: 5%; bottom: 45.8%;", finding: "Calendar target 36 pt, under 44", fix: "+ hitSlop={8}", p: { kind: "ring", style: "--from: scale(0.82);" } },
-  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: -12, sy: 100, b: "right: 5%; top: 66.8%;", finding: "Stats grid moved 10 px down", fix: "marginTop: 26 → 16", p: { kind: "img", style: "--clip: inset(64% 0 6.5% 0); --from: translateY(1%);" } },
-  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” 5 px off the grid", fix: "paddingLeft: 25 → 20", p: { kind: "img", style: "--clip: inset(93.5% 0 0 0); --from: translate(1.09%, 1%);" } },
+  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: -12, sy: 100, b: "right: 5%; top: 66.8%;", finding: "Stats grid changed vs baseline", fix: "marginTop: 26 → 16", p: { kind: "img", style: "--clip: inset(64% 0 6.5% 0); --from: translateY(1%);" } },
+  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” 5 pt off its siblings", fix: "paddingLeft: 25 → 20", p: { kind: "img", style: "--clip: inset(93.5% 0 0 0); --from: translate(1.09%, 1%);" } },
 ];
 ---
 
@@ -85,8 +85,8 @@ const agents = [
                 <span class="sw-avatar">{a.name[0]}</span>
                 <span class="sw-b-name">{a.name}</span>
                 <span class="sw-b-status">
-                  <span class="st-work"><span class="sw-spin"></span>fixing</span>
-                  <span class="st-done">✓ fix ready</span>
+                  <span class="st-work"><span class="sw-spin"></span>Claude fixing</span>
+                  <span class="st-done">✓ Claude fixed</span>
                 </span>
               </div>
               <p class="sw-b-text">{a.finding}</p>
@@ -151,8 +151,8 @@ const agents = [
               <span class="ro-status">
                 <span class="st-idle">queued</span>
                 <span class="st-look">looking</span>
-                <span class="st-work">fixing</span>
-                <span class="st-done">fix ready</span>
+                <span class="st-work">Claude fixing</span>
+                <span class="st-done">Claude fixed</span>
               </span>
             </span>
             <span class="ro-finding">{a.finding}</span>

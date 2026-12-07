@@ -1,9 +1,10 @@
-// MCP server (docs/05-spec.md §4). Five M1 tools; `pr_status` arrives with the portal (M2).
+// MCP server (docs/05-spec.md §4). Six M1 tools; `pr_status` arrives with the portal (M2).
 // There is no accept/approve tool, ever (D3, D11): baselines change only by a human.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { formatAudit, formatDiff } from "./report.ts";
+import { reviewRun, formatReview } from "./review.ts";
 import { auditRun, compareRun, type Store } from "./store.ts";
 
 export type CaptureRequest = { screens?: string[]; affectedSince?: string };
@@ -99,6 +100,20 @@ export function createServer(deps: ServerDeps): McpServer {
       inputSchema: { runId },
     },
     guard(async (args) => text(formatAudit((await auditRun(store, args.runId)).screens))),
+  );
+
+  server.registerTool(
+    "review",
+    {
+      description:
+        "Run 4 deterministic checks on a run (a11y, doubled copy, misaligned layout, pixel changes vs baseline). One line per finding: screen, severity, check, rect in pt, note naming the element. Fix them in code, then `capture` again.",
+      inputSchema: { runId },
+    },
+    guard(async (args) => {
+      const config = await deps.getConfig();
+      const r = await reviewRun(store, { runId: args.runId, masks: config?.determinism.masks });
+      return text(formatReview(r.findings, r.noBaseline));
+    }),
   );
 
   server.registerTool(

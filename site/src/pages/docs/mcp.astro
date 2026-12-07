@@ -24,25 +24,26 @@ const setups: { id: string; label: string; icon: BrandName; file: string; code: 
   },
 ];
 
-const loopTools = ["capture", "diff", "screen", "audit", "explain_intent"];
+const loopTools = ["capture", "diff", "screen", "audit", "review", "explain_intent"];
 
 const tools = [
   { name: "capture", params: ["screens?: string[]", "affectedSince?: git-ref"], ret: "run id + settle status per screen" },
   { name: "diff", params: ["runId?"], ret: "text: CHANGED · unchanged · NEW · MISSING, with ~ - + ↕ lines" },
   { name: "screen", params: ["screen", 'kind: current | baseline | diff | a11y', "runId?"], ret: "PNG, or the a11y tree as JSON" },
   { name: "audit", params: ["runId?"], ret: "missing-label · small-target < 44 pt · clipped · truncated" },
+  { name: "review", params: ["runId?"], ret: "a11y · copy · layout · pixel: one line per finding, rect in pt" },
   { name: "explain_intent", params: ["screen", "note", "runId?"], ret: "ack; note shown to the reviewer" },
   { name: "pr_status", params: ["pr: number"], ret: "portal check state + comments", m2: true },
 ];
 ---
 
-<BaseLayout title="MCP — lookci docs" description="Give Claude Code, Codex and Antigravity eyes on real iOS screens with the lookci MCP server. Five tools, no approve tool." activeNav="mcp">
+<BaseLayout title="MCP — lookci docs" description="Give Claude Code, Codex and Antigravity eyes on real iOS screens with the lookci MCP server. Six tools, no approve tool." activeNav="mcp">
   <DocsShell active="mcp" sections={sections}>
     <header id="loop" class="px-5 sm:px-10 pt-10 pb-10 sm:pt-14 border-b scroll-mt-16" style="border-color: var(--rail);">
       <h1 class="text-[2rem] sm:text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em]" style="color: var(--fg);">MCP</h1>
       <p class="mt-2 text-[15px]" style="color: var(--fg-muted);">Your agent checks its own UI. Only you accept it.</p>
 
-      <div class="loop mt-8 well-stage bg-dot-grid rounded-2xl p-3 sm:p-4" role="img" aria-label="Coding agent calls five lookci MCP tools, which drive the iOS simulator. A wall with no approve tool separates them from the human, who runs lookci accept.">
+      <div class="loop mt-8 well-stage bg-dot-grid rounded-2xl p-3 sm:p-4" role="img" aria-label="Coding agent calls six lookci MCP tools, which drive the iOS simulator. A wall with no approve tool separates them from the human, who runs lookci accept.">
         <div class="node">
           <span class="node-k flex items-center justify-between gap-2">
             <span>Agent</span>

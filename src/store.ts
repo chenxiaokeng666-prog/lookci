@@ -202,7 +202,7 @@ export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number):
 }
 
 /** The tree without masked elements and everything inside them. */
-function stripMasked(n: A11yNode, ids: Set<string>): A11yNode {
+export function stripMasked(n: A11yNode, ids: Set<string>): A11yNode {
   if (n.id && ids.has(n.id)) return { role: "other", frame: n.frame };
   const children = n.children?.filter((c) => !(c.id && ids.has(c.id))).map((c) => stripMasked(c, ids));
   return children ? { ...n, children } : n;

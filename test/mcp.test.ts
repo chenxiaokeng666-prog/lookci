@@ -35,10 +35,23 @@ async function connect() {
   return { client, store, runId, captured, call, textOf };
 }
 
-test("exposes exactly the five M1 tools and never an approve/accept tool", async () => {
+test("exposes exactly the six tools and never an approve/accept tool", async () => {
   const { client } = await connect();
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["audit", "capture", "diff", "explain_intent", "screen"]);
+  assert.deepEqual(names, ["audit", "capture", "diff", "explain_intent", "review", "screen"]);
+});
+
+test("review runs the four checks over the stored run and says when pixel had no baseline", async () => {
+  const { call, textOf } = await connect();
+  assert.equal(
+    textOf(await call("review")),
+    [
+      "4 checks, 2 findings",
+      "home  error  a11y   0,0 10×10 pt  button has no label",
+      "home  warn   a11y   0,0 10×10 pt  button target 10×10 pt, under 44",
+      "pixel skipped, no baseline: home",
+    ].join("\n"),
+  );
 });
 
 test("capture passes its arguments through and summarises the run", async () => {
