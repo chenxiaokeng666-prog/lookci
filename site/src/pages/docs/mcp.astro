@@ -17,48 +17,12 @@ description: Visual review of real iOS app screens through the lookci MCP tools.
 5. Report run id + per-screen verdict to the human. Never run \`lookci accept\`.`;
 
 const tools = [
-  {
-    name: "capture",
-    ship: "M1",
-    input: `{ screens?: string[], affectedSince?: string }`,
-    output: "Run id + per-screen settle status (stable / unstable).",
-    notes: "Runs mapped Maestro flows over persistent maestro mcp with pinned status bar, locale, appearance, and Reduce Motion.",
-  },
-  {
-    name: "diff",
-    ship: "M1",
-    input: `{ runId?: string }`,
-    output: "Compact text report (unchanged / CHANGED with pixel % + semantic lines / NEW / MISSING).",
-    notes: "Images are intentionally omitted from diff output so agents don't burn context tokens on unchanged screens.",
-  },
-  {
-    name: "screen",
-    ship: "M1",
-    input: `{ screen: string, kind: "current" | "baseline" | "diff" | "a11y", runId?: string }`,
-    output: "Base64 PNG image content or normalized A11yNode JSON.",
-    notes: "Call on demand when a screen has pixel changes without semantic lines.",
-  },
-  {
-    name: "audit",
-    ship: "M1",
-    input: `{ runId?: string }`,
-    output: "Deterministic findings grouped by screen: missing-label, small-target (<44×44 pt), truncated (… / ...).",
-    notes: "100% deterministic—no LLM judge.",
-  },
-  {
-    name: "explain_intent",
-    ship: "M1",
-    input: `{ screen: string, note: string, runId?: string }`,
-    output: "Confirmation ack; note persisted to intent.json and rendered in review.html / PR check.",
-    notes: "Explains intentional UI updates to the human reviewer. Never modifies baselines.",
-  },
-  {
-    name: "pr_status",
-    ship: "M2",
-    input: `{ pr: number }`,
-    output: "Hosted portal check state + reviewer comments.",
-    notes: "Ships with the M2 portal (not stubbed in M1 so dead tools don't waste agent tokens).",
-  },
+  { name: "capture", ship: "M1", input: `{ screens?: string[], affectedSince?: string }`, output: "Run id + per-screen settle status (stable / unstable).", notes: "Runs mapped Maestro flows over persistent maestro mcp with pinned status bar, locale, appearance, and Reduce Motion." },
+  { name: "diff", ship: "M1", input: `{ runId?: string }`, output: "Compact text report (unchanged / CHANGED with pixel % + semantic lines / NEW / MISSING).", notes: "Images are omitted from diff output so agents never waste tokens on unchanged screens." },
+  { name: "screen", ship: "M1", input: `{ screen: string, kind: "current" | "baseline" | "diff" | "a11y", runId?: string }`, output: "Base64 PNG image content or normalized A11yNode JSON.", notes: "Call on demand when a screen has pixel changes without semantic lines." },
+  { name: "audit", ship: "M1", input: `{ runId?: string }`, output: "Deterministic findings grouped by screen: missing-label, small-target (<44×44 pt), truncated (… / ...).", notes: "100% deterministic—no LLM judge." },
+  { name: "explain_intent", ship: "M1", input: `{ screen: string, note: string, runId?: string }`, output: "Confirmation ack; note persisted to intent.json and rendered in review.html / PR check.", notes: "Explains intentional UI updates to the human reviewer. Never modifies baselines." },
+  { name: "pr_status", ship: "M2", input: `{ pr: number }`, output: "Hosted portal check state + reviewer comments.", notes: "Ships with the M2 portal (not stubbed in M1 so dead tools never waste tokens)." },
 ];
 ---
 
@@ -67,64 +31,47 @@ const tools = [
   description="Connect lookci MCP to Claude Code, Codex, and Antigravity for deterministic mobile visual review before PR submission."
   activeNav="mcp"
 >
-  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-14">
-    <header>
-      <div class="inline-flex items-center gap-2 text-xs font-mono mb-3" style="color: var(--fg-subtle);">
-        <a href="/docs" class="hover:text-[var(--fg)]">Docs</a>
-        <span>/</span>
-        <span style="color: var(--fg);">MCP</span>
-      </div>
-      <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight" style="color: var(--fg);">
-        lookci MCP Server
-      </h1>
-      <p class="mt-3 text-base leading-relaxed max-w-2xl" style="color: var(--fg-muted);">
-        Run <code class="font-mono text-xs">lookci mcp</code> locally over stdio with zero account required. Give Claude Code, Codex, and Antigravity eyes on real iOS simulator screens in their daily coding loop.
-      </p>
-    </header>
+  <div class="rail-band">
+    <div class="rail-frame divide-y" style="border-color: var(--rail);">
+      <header class="p-6 sm:p-10" style="border-color: var(--rail);">
+        <div class="inline-flex items-center gap-2 text-xs font-mono mb-3" style="color: var(--fg-subtle);">
+          <a href="/docs" class="hover:text-[var(--fg)]">Docs</a>
+          <span>/</span>
+          <span style="color: var(--fg);">MCP</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-semibold tracking-[-0.03em]" style="color: var(--fg);">
+          lookci MCP Server
+        </h1>
+        <p class="mt-3 text-[15px] leading-relaxed max-w-2xl" style="color: var(--fg-muted);">
+          Run <code class="font-mono text-xs">lookci mcp</code> locally over stdio with zero account required. Give Claude Code, Codex, and Antigravity deterministic eyes on real iOS simulator screens.
+        </p>
+      </header>
 
-    <!-- Client Setup -->
-    <section class="space-y-4">
-      <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">1. Connect your coding agent</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div class="flex items-center justify-between text-xs font-mono mb-2" style="color: var(--code-muted);">
+      <section class="p-6 sm:p-10 space-y-4" style="border-color: var(--rail);">
+        <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">1. Connect your coding agent</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between text-xs font-mono" style="color: var(--code-muted);">
               <span>Claude Code</span>
               <button type="button" data-copy="claude mcp add lookci -- npx lookci mcp" class="hover:text-white"><span data-copy-label>Copy</span></button>
             </div>
             <pre class="text-xs leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>claude mcp add lookci -- npx lookci mcp</code></pre>
           </div>
-        </div>
 
-        <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div class="flex items-center justify-between text-xs font-mono mb-2" style="color: var(--code-muted);">
+          <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between text-xs font-mono" style="color: var(--code-muted);">
               <span>Codex (~/.codex/config.toml)</span>
-              <button
-                type="button"
-                data-copy={`[mcp_servers.lookci]\ncommand = "npx"\nargs = ["-y", "lookci", "mcp"]`}
-                class="hover:text-white"
-              >
-                <span data-copy-label>Copy</span>
-              </button>
+              <button type="button" data-copy={`[mcp_servers.lookci]\ncommand = "npx"\nargs = ["-y", "lookci", "mcp"]`} class="hover:text-white"><span data-copy-label>Copy</span></button>
             </div>
             <pre class="text-xs leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>[mcp_servers.lookci]
 command = "npx"
 args = ["-y", "lookci", "mcp"]</code></pre>
           </div>
-        </div>
 
-        <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div class="flex items-center justify-between text-xs font-mono mb-2" style="color: var(--code-muted);">
+          <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between text-xs font-mono" style="color: var(--code-muted);">
               <span>Antigravity / Cursor JSON</span>
-              <button
-                type="button"
-                data-copy={`{\n  "mcpServers": {\n    "lookci": {\n      "command": "npx",\n      "args": ["-y", "lookci", "mcp"]\n    }\n  }\n}`}
-                class="hover:text-white"
-              >
-                <span data-copy-label>Copy</span>
-              </button>
+              <button type="button" data-copy={`{\n  "mcpServers": {\n    "lookci": {\n      "command": "npx",\n      "args": ["-y", "lookci", "mcp"]\n    }\n  }\n}`} class="hover:text-white"><span data-copy-label>Copy</span></button>
             </div>
             <pre class="text-xs leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>&#123;
   "mcpServers": &#123;
@@ -136,70 +83,65 @@ args = ["-y", "lookci", "mcp"]</code></pre>
 &#125;</code></pre>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- Tool Reference -->
-    <section class="space-y-4 pt-10 border-t" style="border-color: var(--border);">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">2. Tool surface (frozen by D11)</h2>
-        <span class="text-xs font-mono" style="color: var(--diff-red);">No accept / approve tool, ever</span>
-      </div>
-
-      <div class="space-y-3">
-        {tools.map((t) => (
-          <div class="surface-card rounded-xl p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2.5">
-                <code class="font-mono text-sm font-semibold" style="color: var(--fg);">{t.name}</code>
-                <code class="font-mono text-xs px-2 py-0.5 rounded" style="background-color: var(--surface-subtle); color: var(--fg-muted);">{t.input}</code>
-              </div>
-              <span
-                class="text-[11px] font-mono px-2 py-0.5 rounded-full"
-                style={
-                  t.ship === "M1"
-                    ? "background-color: var(--diff-green-bg); color: var(--diff-green);"
-                    : "background-color: var(--surface-subtle); color: var(--fg-subtle);"
-                }
-              >
-                {t.ship === "M1" ? "Available now" : "M2 Portal"}
-              </span>
-            </div>
-            <p class="mt-2.5 text-sm" style="color: var(--fg);"><strong>Returns:</strong> {t.output}</p>
-            <p class="mt-1 text-xs leading-relaxed" style="color: var(--fg-muted);">{t.notes}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-
-    <!-- Skill snippet -->
-    <section id="skill" class="space-y-4 pt-10 border-t scroll-mt-24" style="border-color: var(--border);">
-      <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">
-        3. Drop into <code class="font-mono">AGENTS.md</code> or <code class="font-mono">skills/lookci/SKILL.md</code>
-      </h2>
-      <p class="text-sm" style="color: var(--fg-muted);">
-        Ships inside the npm package under <code class="font-mono text-xs">skills/lookci/SKILL.md</code>. Copy it so your agent follows the exact capture → diff → self-fix → explain loop.
-      </p>
-
-      <div class="code-frame rounded-xl overflow-hidden">
-        <div class="px-4 py-2 border-b flex items-center justify-between text-xs font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
-          <span>skills/lookci/SKILL.md</span>
-          <button type="button" data-copy={skillSnippet} class="px-2 py-0.5 rounded hover:bg-white/10 text-zinc-300">
-            <span data-copy-label>Copy</span>
-          </button>
+      <section class="p-6 sm:p-10 space-y-4" style="border-color: var(--rail);">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">2. Tool surface (frozen by D11)</h2>
+          <span class="text-xs font-mono" style="color: var(--diff-red);">No accept / approve tool, ever</span>
         </div>
-        <pre class="p-4 sm:p-5 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>{skillSnippet}</code></pre>
-      </div>
-    </section>
 
-    <!-- Guardrail explanation -->
-    <section class="pt-10 border-t" style="border-color: var(--border);">
-      <div class="surface-card rounded-2xl p-6">
+        <div class="rounded-xl border divide-y overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
+          {tools.map((t) => (
+            <div class="p-5" style="border-color: var(--border);">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <code class="font-mono text-sm font-semibold" style="color: var(--fg);">{t.name}</code>
+                  <code class="font-mono text-xs px-2 py-0.5 rounded" style="background-color: var(--surface-subtle); color: var(--fg-muted);">{t.input}</code>
+                </div>
+                <span
+                  class="text-[10.5px] font-mono px-2 py-0.5 rounded border"
+                  style={
+                    t.ship === "M1"
+                      ? "background-color: var(--diff-green-bg); border-color: var(--diff-green-border); color: var(--diff-green);"
+                      : "background-color: var(--surface-subtle); border-color: var(--border); color: var(--fg-subtle);"
+                  }
+                >
+                  {t.ship === "M1" ? "Available now" : "M2 Portal"}
+                </span>
+              </div>
+              <p class="mt-2 text-sm" style="color: var(--fg);"><strong>Returns:</strong> {t.output}</p>
+              <p class="mt-1 text-xs leading-relaxed" style="color: var(--fg-muted);">{t.notes}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="skill" class="p-6 sm:p-10 space-y-4 scroll-mt-20" style="border-color: var(--rail);">
+        <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">
+          3. Drop into <code class="font-mono">AGENTS.md</code> or <code class="font-mono">skills/lookci/SKILL.md</code>
+        </h2>
+        <p class="text-sm" style="color: var(--fg-muted);">
+          Ships inside the npm package under <code class="font-mono text-xs">skills/lookci/SKILL.md</code>. Copy it so your agent follows the exact capture → diff → self-fix → explain loop.
+        </p>
+
+        <div class="code-frame rounded-xl overflow-hidden">
+          <div class="px-4 py-2 border-b flex items-center justify-between text-xs font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
+            <span>skills/lookci/SKILL.md</span>
+            <button type="button" data-copy={skillSnippet} class="px-2 py-0.5 rounded hover:bg-white/10 text-zinc-300">
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+          <pre class="p-4 sm:p-5 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>{skillSnippet}</code></pre>
+        </div>
+      </section>
+
+      <section class="p-6 sm:p-10" style="background-color: var(--bg-subtle); border-color: var(--rail);">
         <h2 class="text-base font-semibold" style="color: var(--fg);">Why is there no agent approve tool?</h2>
-        <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+        <p class="mt-2 text-sm leading-relaxed max-w-3xl" style="color: var(--fg-muted);">
           If an agent can both edit UI code and approve its own visual baselines, it will inevitably reward-hack failing checks by accepting broken layouts. In local mode, only the human runs <code class="font-mono text-xs">lookci accept</code>; in team CI (M2), approvals are enforced by GitHub identities in the review portal.
         </p>
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
 </BaseLayout>
