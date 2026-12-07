@@ -207,6 +207,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.4375rem;
     min-height: 2rem;
     padding: 0 0.875rem;
     border-radius: 0.5rem;
@@ -215,6 +216,10 @@
     color: var(--fg-muted);
     white-space: nowrap;
   }
+  .seg-item .brand-mark { opacity: 0.78; transition: opacity 160ms ease; }
+  .seg-item:hover .brand-mark,
+  .seg-item[aria-selected="true"] .brand-mark,
+  .seg-item[data-active="true"] .brand-mark { opacity: 1; }
   .seg-item:hover { color: var(--fg); }
   .seg-item[aria-selected="true"],
   .seg-item[data-active="true"],

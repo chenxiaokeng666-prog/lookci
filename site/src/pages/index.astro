@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import DiffWorkbench from "../components/DiffWorkbench.astro";
+import BrandMark, { type BrandName } from "../components/BrandMark.astro";
 
 const waitlistUrl = import.meta.env.PUBLIC_WAITLIST_URL ?? "";
 
@@ -37,10 +38,10 @@ const tools = [
   { name: "explain_intent", does: "leave a note" },
 ];
 
-const clients = [
-  { key: "claude", label: "Claude Code", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
-  { key: "codex", label: "Codex", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
-  { key: "antigravity", label: "Antigravity", file: "mcp_config.json", code: `{\n  "mcpServers": {\n    "lookci": { "command": "lookci", "args": ["mcp"] }\n  }\n}` },
+const clients: { key: string; label: string; icon: BrandName; file: string; code: string }[] = [
+  { key: "claude", label: "Claude Code", icon: "claude", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
+  { key: "codex", label: "Codex", icon: "openai", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
+  { key: "antigravity", label: "Antigravity", icon: "gemini", file: "mcp_config.json", code: `{\n  "mcpServers": {\n    "lookci": { "command": "lookci", "args": ["mcp"] }\n  }\n}` },
 ];
 
 const plans = [
@@ -50,7 +51,12 @@ const plans = [
   { name: "Pro", price: "$199", unit: "/mo", facts: ["300 managed min", "then $0.15/min"], cta: "Join", href: "#waitlist" },
 ];
 
-const stacks = ["Bare React Native", "Native iOS", "Expo", "Other"];
+const stacks: { label: string; icon?: BrandName }[] = [
+  { label: "Bare React Native", icon: "react" },
+  { label: "Native iOS", icon: "apple" },
+  { label: "Expo", icon: "expo" },
+  { label: "Other" },
+];
 ---
 
 <BaseLayout activeNav="home">
@@ -174,7 +180,10 @@ const stacks = ["Bare React Native", "Native iOS", "Expo", "Other"];
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="seg" role="tablist" aria-label="MCP client">
             {clients.map((c, i) => (
-              <button type="button" role="tab" class="seg-item" data-client={c.key} aria-selected={i === 0 ? "true" : "false"}>{c.label}</button>
+              <button type="button" role="tab" class="seg-item" data-client={c.key} aria-selected={i === 0 ? "true" : "false"}>
+                <BrandMark name={c.icon} size={14} />
+                <span>{c.label}</span>
+              </button>
             ))}
           </div>
           <a href="/docs/mcp" class="text-[13px] link">MCP reference →</a>
@@ -234,8 +243,9 @@ const stacks = ["Bare React Native", "Native iOS", "Expo", "Other"];
             <div class="flex flex-wrap justify-center gap-2" role="radiogroup" aria-label="Your stack">
               {stacks.map((s, i) => (
                 <label class="stack-pill">
-                  <input type="radio" name="stack" value={s} checked={i === 0} class="sr-only" />
-                  {s}
+                  <input type="radio" name="stack" value={s.label} checked={i === 0} class="sr-only" />
+                  {s.icon && <BrandMark name={s.icon} size={13} />}
+                  <span>{s.label}</span>
                 </label>
               ))}
             </div>
@@ -339,14 +349,14 @@ const stacks = ["Bare React Native", "Native iOS", "Expo", "Other"];
   }
   @media (min-width: 900px) {
     .loop { flex-direction: row; align-items: center; padding: 1.5rem; }
-    .loop-agent { flex: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.25rem; }
+    .loop-agent { flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr); gap: 1.125rem; }
     /* connectors between tool nodes */
     .loop-node + .loop-node::before {
       content: "";
       position: absolute;
       right: 100%;
       top: 50%;
-      width: 1.25rem;
+      width: 1.125rem;
       border-top: 1px solid var(--border-strong);
     }
     .loop-gate { width: 4.5rem; height: auto; align-self: stretch; }
@@ -386,6 +396,7 @@ const stacks = ["Bare React Native", "Native iOS", "Expo", "Other"];
   .stack-pill {
     display: inline-flex;
     align-items: center;
+    gap: 0.4375rem;
     height: 2.125rem;
     padding: 0 0.875rem;
     border-radius: 999px;
@@ -394,6 +405,9 @@ const stacks = ["Bare React Native", "Native iOS", "Expo", "Other"];
     font-size: 13px;
     color: var(--fg-muted);
   }
+  .stack-pill :global(.brand-mark) { opacity: 0.78; transition: opacity 160ms ease; }
+  .stack-pill:hover :global(.brand-mark),
+  .stack-pill:has(input:checked) :global(.brand-mark) { opacity: 1; }
   .stack-pill:hover { color: var(--fg); }
   .stack-pill:has(input:checked) { background-color: var(--fg); border-color: var(--fg); color: var(--bg); }
   .stack-pill:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }

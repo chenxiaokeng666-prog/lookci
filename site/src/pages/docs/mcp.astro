@@ -2,6 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DocsShell from "../../components/docs/DocsShell.astro";
 import CodeBlock from "../../components/docs/CodeBlock.astro";
+import BrandMark, { type BrandName } from "../../components/BrandMark.astro";
 import skill from "../../../../skills/lookci/SKILL.md?raw";
 
 const sections = [
@@ -11,12 +12,13 @@ const sections = [
   { id: "skill", label: "SKILL.md" },
 ];
 
-const setups = [
-  { id: "claude", label: "Claude Code", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
-  { id: "codex", label: "Codex", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
+const setups: { id: string; label: string; icon: BrandName; file: string; code: string }[] = [
+  { id: "claude", label: "Claude Code", icon: "claude", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
+  { id: "codex", label: "Codex", icon: "openai", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
   {
     id: "agy",
     label: "Antigravity",
+    icon: "gemini",
     file: "mcp_config.json",
     code: `{\n  "mcpServers": {\n    "lookci": { "command": "lookci", "args": ["mcp"] }\n  }\n}`,
   },
@@ -42,7 +44,14 @@ const tools = [
 
       <div class="loop mt-8 well-stage bg-dot-grid rounded-2xl p-3 sm:p-4" role="img" aria-label="Coding agent calls five lookci MCP tools, which drive the iOS simulator. A wall with no approve tool separates them from the human, who runs lookci accept.">
         <div class="node">
-          <span class="node-k">Agent</span>
+          <span class="node-k flex items-center justify-between gap-2">
+            <span>Agent</span>
+            <span class="inline-flex items-center gap-1.5" style="color: var(--fg-subtle);" aria-hidden="true">
+              <BrandMark name="claude" size={12} />
+              <BrandMark name="openai" size={12} />
+              <BrandMark name="gemini" size={12} />
+            </span>
+          </span>
           <span class="node-t">Claude Code · Codex · Antigravity</span>
         </div>
         <div class="link" aria-hidden="true"><span>stdio</span></div>
@@ -73,7 +82,10 @@ const tools = [
       <div class="mt-5" data-tabs>
         <div class="seg-control" role="tablist" aria-label="Agent">
           {setups.map((s, i) => (
-            <button type="button" role="tab" id={`tab-${s.id}`} aria-controls={`panel-${s.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} class="seg-item h-8 px-3.5 text-[13px]">{s.label}</button>
+            <button type="button" role="tab" id={`tab-${s.id}`} aria-controls={`panel-${s.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} class="seg-item h-8 px-3.5 text-[13px]">
+              <BrandMark name={s.icon} size={14} />
+              <span>{s.label}</span>
+            </button>
           ))}
         </div>
         {setups.map((s, i) => (
