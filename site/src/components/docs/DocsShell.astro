@@ -1,0 +1,63 @@
+---
+// Shared docs frame: Guide/MCP switch + on-page section list (lg only), main column on the right.
+interface Props {
+  active: "guide" | "mcp";
+  sections: { id: string; label: string }[];
+}
+const { active, sections } = Astro.props;
+const pages = [
+  { key: "guide", href: "/docs", label: "Guide" },
+  { key: "mcp", href: "/docs/mcp", label: "MCP" },
+];
+---
+
+<div class="rail-band">
+  <div class="rail-frame grid grid-cols-1 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+    <aside class="docs-aside px-5 sm:px-8 lg:px-6 py-4 lg:py-10">
+      <div class="lg:sticky lg:top-20">
+        <nav aria-label="Docs pages" class="seg-control w-full lg:w-auto">
+          {pages.map((p) => (
+            <a
+              href={p.href}
+              class="seg-item flex-1 lg:flex-none text-center h-8 px-4 inline-flex items-center justify-center text-[13px]"
+              data-active={p.key === active ? "true" : undefined}
+              aria-current={p.key === active ? "page" : undefined}
+            >
+              {p.label}
+            </a>
+          ))}
+        </nav>
+        <ul class="hidden lg:block mt-7 space-y-0.5 text-[13px]" aria-label="On this page">
+          {sections.map((s) => (
+            <li>
+              <a href={`#${s.id}`} class="toc-link block py-1.5 pl-3">{s.label}</a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
+    <div class="min-w-0">
+      <slot />
+    </div>
+  </div>
+</div>
+
+<style>
+  .docs-aside {
+    border-bottom: 1px solid var(--rail);
+  }
+  @media (min-width: 64rem) {
+    .docs-aside {
+      border-bottom: 0;
+      border-right: 1px solid var(--rail);
+    }
+  }
+  .toc-link {
+    color: var(--fg-subtle);
+    border-left: 1px solid var(--rail);
+  }
+  .toc-link:hover {
+    color: var(--fg);
+    border-left-color: var(--fg);
+  }
+</style>

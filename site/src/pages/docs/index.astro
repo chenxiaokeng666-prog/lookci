@@ -1,190 +1,472 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import DocsShell from "../../components/docs/DocsShell.astro";
+import CodeBlock from "../../components/docs/CodeBlock.astro";
+
+const sections = [
+  { id: "quickstart", label: "Quickstart" },
+  { id: "cli", label: "CLI" },
+  { id: "config", label: "lookci.yml" },
+  { id: "determinism", label: "Determinism" },
+  { id: "benchmark", label: "S1 benchmark" },
+  { id: "license", label: "License" },
+];
+
+const quickstart = `git clone https://github.com/ychetra/lookci && cd lookci
+npm install && npm run build && npm link
+
+cd ~/your-app
+lookci init        # writes lookci.yml
+lookci capture     # every takeScreenshot: <name> is a screen
+lookci accept      # you set the first baseline
+# … change UI …
+lookci capture && lookci diff
+lookci review      # local HTML: baseline / current / diff`;
+
+const prereqs = ["macOS + Xcode simulator", "Node ≥ 22.18", "Maestro 2.x", "Java 17+"];
 
 const commands = [
-  { cmd: "lookci init", desc: "Write an example lookci.yml into the current repo (fails if it already exists)." },
-  { cmd: "lookci capture [--screens a,b] [--affected <git-ref>]", desc: "Run Maestro flows over persistent maestro mcp, settle frames, and store PNG + normalized a11y JSON in .lookci/runs/." },
-  { cmd: "lookci diff [--run <id>]", desc: "Compare a run against accepted baselines for its exact environment fingerprint. Exits 1 on any visual or semantic change." },
-  { cmd: "lookci review [--run <id>]", desc: "Generate a self-contained local HTML review page (baseline, current, diff image, semantic list, intent notes)." },
-  { cmd: "lookci audit [--run <id>]", desc: "Run deterministic accessibility checks (missing-label, small-target < 44×44 pt, truncated text). Exits 1 on findings." },
-  { cmd: "lookci accept [--run <id>] [--screen a,b]", desc: "Human-only command that updates .lookci/baselines/<fingerprintId>/. Never exposed to MCP agents." },
-  { cmd: "lookci mcp", desc: "Start the stdio MCP server (5 tools: capture, diff, screen, audit, explain_intent)." },
+  { cmd: "init", args: "", desc: "Write an example lookci.yml" },
+  { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
+  { cmd: "diff", args: "[--run <id>]", desc: "Compare with baselines", tag: "exit 1 on change" },
+  { cmd: "review", args: "[--run <id>]", desc: "Write a local review.html" },
+  { cmd: "audit", args: "[--run <id>]", desc: "Labels, 44×44 pt targets, truncation", tag: "exit 1 on finding" },
+  { cmd: "accept", args: "[--run <id>] [--screen a,b]", desc: "Promote a run to baseline", human: true },
+  { cmd: "mcp", args: "", desc: "MCP server on stdio for agents" },
+];
+
+// [key, value, comment, required]
+const yml: [string, string, string, boolean][] = [
+  ["version:", " 1", "", true],
+  ["app:", "", "", true],
+  ["  ios:", " build/…/MyApp.app", "your CI's simulator build", true],
+  ["flows:", " .maestro/", "file or folder of flows", true],
+  ["device:", "", "", true],
+  ["  ios:", "", "", true],
+  ["    name:", " iPhone 16", "exact simctl name", true],
+  ["    runtime:", " iOS 26.3", "default: newest installed", false],
+  ["determinism:", "", "", false],
+  ["  locale:", " en_US", "", false],
+  ["  appearance:", " [light, dark]", "dark → <name>@dark", false],
+  ["  reduceMotion:", " true", "", false],
+  ["  masks:", " [last-synced]", "a11y ids painted out", false],
+  ["  tolerance:", " 0", "0 – 0.1 of pixels", false],
+  ["affected:", "", "for capture --affected", false],
+  ['  "src/screens/Settings/**":', " [settings]", "", false],
+];
+const nl = "\n";
+const ymlCopy = yml
+  .map(([k, v, c]) => `${k}${v}${c ? `  # ${c}` : ""}`)
+  .join("\n");
+
+type Status = "verified" | "built" | "next";
+const rules: { n: string; name: string; how: string; status: Status }[] = [
+  { n: "01", name: "Status bar", how: "--time 9:41", status: "verified" },
+  { n: "02", name: "Locale · appearance", how: "simctl ui appearance", status: "verified" },
+  { n: "03", name: "Reduce Motion", how: "ReduceMotionEnabled", status: "verified" },
+  { n: "04", name: "Keyboard", how: "hideKeyboard lint", status: "next" },
+  { n: "05", name: "Settle", how: "250 ms · 2 equal frames", status: "built" },
+  { n: "06", name: "Fingerprint", how: "sha256 → 12-char id", status: "built" },
+  { n: "07", name: "Masks", how: "a11y id → rect", status: "built" },
+  { n: "08", name: "3-sample", how: "flaky ≠ changed", status: "next" },
+];
+const statusLabel: Record<Status, string> = { verified: "Verified S1", built: "Built", next: "M1.1" };
+
+const bars = [
+  {
+    title: "5 screens + 5 hierarchy dumps",
+    rows: [
+      { label: "maestro mcp", value: "35.2 s", pct: 79.8, win: true },
+      { label: "maestro test", value: "44.1 s", pct: 100, win: false },
+    ],
+  },
+  {
+    title: "One hierarchy dump",
+    rows: [
+      { label: "inspect_screen", value: "121–147 ms", pct: 1.1, win: true },
+      { label: "CLI subprocess", value: "13.2 s", pct: 100, win: false },
+    ],
+  },
+];
+
+const licenses = [
+  { name: "Apache-2.0", kind: "Open source", what: "CLI · capture · diff engine · MCP", cls: "lic-a" },
+  { name: "FSL-1.1-ALv2", kind: "Source-available · M2", what: "Review portal, self-host OK · Apache after 2 yrs", cls: "lic-b" },
+  { name: "Commercial", kind: "Closed", what: "Managed Mac runners · SSO", cls: "lic-c" },
 ];
 ---
 
-<BaseLayout title="Docs — lookci" description="Quickstart, CLI commands, lookci.yml schema, and verified iOS determinism rules." activeNav="docs">
-  <div class="rail-band">
-    <div class="rail-frame">
-      <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x" style="border-color: var(--rail);">
-        <!-- Sidebar -->
-        <aside class="lg:col-span-3 p-6 sm:p-8" style="border-color: var(--rail); background-color: var(--bg-subtle);">
-          <div class="lg:sticky lg:top-20 space-y-6">
-            <div>
-              <p class="text-[11px] font-mono uppercase tracking-widest font-semibold mb-3" style="color: var(--fg);">
-                Documentation
-              </p>
-              <ul class="space-y-1.5 text-[13.5px]" style="color: var(--fg-muted);">
-                <li><a href="#quickstart" class="block py-1 hover:text-[var(--fg)]">Quickstart</a></li>
-                <li><a href="#cli" class="block py-1 hover:text-[var(--fg)]">CLI commands</a></li>
-                <li><a href="#config" class="block py-1 hover:text-[var(--fg)]">lookci.yml schema</a></li>
-                <li><a href="#determinism" class="block py-1 hover:text-[var(--fg)]">Determinism rules</a></li>
-                <li><a href="#verified" class="block py-1 hover:text-[var(--fg)]">S1 benchmarks</a></li>
-                <li><a href="#license" class="block py-1 hover:text-[var(--fg)]">Open-core license</a></li>
-              </ul>
+<BaseLayout title="Docs — lookci" description="Quickstart, CLI commands, lookci.yml, and verified iOS determinism rules for lookci." activeNav="docs">
+  <DocsShell active="guide" sections={sections}>
+    <!-- Hero: pipeline instead of an intro paragraph -->
+    <header class="px-5 sm:px-10 pt-10 pb-10 sm:pt-14 border-b" style="border-color: var(--rail);">
+      <h1 class="text-[2rem] sm:text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em]" style="color: var(--fg);">Docs</h1>
+      <p class="mt-2 text-[15px]" style="color: var(--fg-muted);">Your build in. Reviewed screens out. lookci never compiles.</p>
+
+      <ol class="pipeline mt-8 well-stage bg-dot-grid rounded-2xl p-3 sm:p-4" aria-label="Capture pipeline">
+        <li class="stage">
+          <span class="stage-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 18.5h3" stroke-linecap="round" /></svg>
+          </span>
+          <span class="stage-k">01 · Input</span>
+          <code class="stage-cmd">App.app</code>
+          <span class="stage-sub">From Xcode, GitHub Actions or EAS</span>
+          <span class="chip mt-auto">never compiled</span>
+        </li>
+        <li class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" /></svg></li>
+        <li class="stage">
+          <span class="stage-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" stroke-linecap="round" /><circle cx="12" cy="12" r="3" /></svg>
+          </span>
+          <span class="stage-k">02 · Capture</span>
+          <code class="stage-cmd">lookci capture</code>
+          <span class="stage-sub">Persistent <code class="font-mono">maestro mcp</code>, pinned simulator</span>
+          <span class="chip mt-auto"><b>35.2 s</b>&nbsp;· 5 screens</span>
+        </li>
+        <li class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" /></svg></li>
+        <li class="stage">
+          <span class="stage-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="16" rx="1.5" /><rect x="13" y="4" width="8" height="16" rx="1.5" /><path d="M15.5 9h3M15.5 12h3" stroke-linecap="round" /></svg>
+          </span>
+          <span class="stage-k">03 · Review</span>
+          <code class="stage-cmd">pixel + a11y diff</code>
+          <span class="sem font-mono">
+            <span><i style="color: var(--diff-amber);">~</i> button "Save" → "Submit"</span>
+            <span><i style="color: var(--diff-red);">-</i> text "Last synced"</span>
+          </span>
+          <span class="chip chip-gate mt-auto">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+            human runs accept
+          </span>
+        </li>
+      </ol>
+    </header>
+
+    <section id="quickstart" class="doc-section">
+      <h2 class="doc-h2"><span>01</span>Quickstart</h2>
+      <ul class="mt-4 flex flex-wrap gap-1.5" aria-label="Prerequisites">
+        {prereqs.map((p) => <li class="chip">{p}</li>)}
+      </ul>
+      <CodeBlock class="mt-5" title="terminal · from source (pre-alpha)" code={quickstart} />
+    </section>
+
+    <section id="cli" class="doc-section">
+      <h2 class="doc-h2"><span>02</span>CLI</h2>
+      <p class="doc-lede">Seven commands. Flags are per command; a stray flag fails.</p>
+      <ul class="mt-5 rounded-xl border overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
+        {commands.map((c) => (
+          <li class="cmd-row">
+            <code class="font-mono text-[13px] min-w-0">
+              <span style="color: var(--fg-subtle);">lookci </span><b class="font-semibold" style="color: var(--fg);">{c.cmd}</b>
+              {c.args && <span class="cmd-args">{c.args}</span>}
+            </code>
+            <span class="flex flex-wrap items-center gap-2 text-[13.5px]" style="color: var(--fg-muted);">
+              {c.desc}
+              {c.tag && <span class="chip chip-sm">{c.tag}</span>}
+              {c.human && <span class="chip chip-sm chip-amber">humans only</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section id="config" class="doc-section">
+      <h2 class="doc-h2"><span>03</span><code class="font-mono text-[0.95em]">lookci.yml</code></h2>
+      <p class="doc-lede">Strict: unknown keys and typos fail with their field path.</p>
+      <CodeBlock class="mt-5" title="lookci.yml" copy={ymlCopy}>
+        {yml.map(([k, v, c, req]) => (
+          <span class="yl"><span class={req ? "yg yg-on" : "yg"} aria-hidden="true">●</span><span class="yk">{k}</span><span class="yv">{v}</span><span class="yc">{c ? "  # " + c : ""}</span>{nl}</span>
+        ))}
+      </CodeBlock>
+      <p class="mt-3 flex items-center gap-2 text-[12.5px]" style="color: var(--fg-subtle);">
+        <span class="legend-dot" aria-hidden="true"></span> required — everything else has a default
+      </p>
+    </section>
+
+    <section id="determinism" class="doc-section">
+      <h2 class="doc-h2"><span>04</span>Determinism</h2>
+      <p class="doc-lede">Eight rules, one per known flake source.</p>
+      <ul class="mt-5 grid grid-cols-2 xl:grid-cols-4 gap-2">
+        {rules.map((r) => (
+          <li class="rule">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-[11px]" style="color: var(--fg-subtle);">{r.n}</span>
+              <span class={`chip chip-sm st-${r.status}`}>{statusLabel[r.status]}</span>
             </div>
+            <span class="mt-3 text-[14px] font-medium" style="color: var(--fg);">{r.name}</span>
+            <code class="mt-1 font-mono text-[11.5px] leading-snug" style="color: var(--fg-muted);">{r.how}</code>
+          </li>
+        ))}
+      </ul>
+      <div class="mt-4 flex flex-wrap gap-1.5 text-[12px]">
+        <span class="chip">Gate: &lt; 2% false diffs over 50 runs</span>
+        <span class="chip">Timezone = host Mac (no simulator switch)</span>
+      </div>
+    </section>
 
-            <div class="pt-4 border-t" style="border-color: var(--rail);">
-              <a href="/docs/mcp" class="h-9 px-3 text-xs w-full btn-outline">
-                MCP Server Guide →
-              </a>
-            </div>
-          </div>
-        </aside>
-
-        <!-- Main content -->
-        <div class="lg:col-span-9 divide-y min-w-0" style="border-color: var(--rail);">
-          <section id="quickstart" class="p-6 sm:p-10 scroll-mt-20" style="border-color: var(--rail);">
-            <div class="inline-flex items-center gap-2 text-xs font-mono mb-3" style="color: var(--fg-subtle);">
-              <span>Docs</span>
-              <span>/</span>
-              <span style="color: var(--fg);">Quickstart</span>
-            </div>
-            <h1 class="text-3xl sm:text-4xl font-semibold tracking-[-0.03em]" style="color: var(--fg);">
-              Quickstart
-            </h1>
-            <p class="mt-3 text-[15px] leading-relaxed" style="color: var(--fg-muted);">
-              lookci never compiles your app. Point it at the simulator <code class="font-mono text-xs">.app</code> bundle your existing Xcode, GitHub Actions, or EAS workflow produces, and reuse your existing Maestro YAML flows.
-            </p>
-
-            <div class="mt-5 well-stage rounded-xl p-4 text-[13.5px]" style="color: var(--fg-muted);">
-              <strong style="color: var(--fg);">Prerequisites:</strong> macOS with Xcode &amp; an iOS Simulator runtime, Node ≥ 22.18, and <a href="https://docs.maestro.dev" target="_blank" rel="noreferrer" class="underline" style="color: var(--fg);">Maestro 2.x</a> (plus Java 17+ in <code class="font-mono text-xs">JAVA_HOME</code>).
-            </div>
-
-            <div class="mt-5 code-frame rounded-xl overflow-hidden">
-              <div class="px-4 py-2 border-b flex items-center justify-between text-xs font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
-                <span>Install from source (pre-alpha)</span>
-                <button
-                  type="button"
-                  data-copy={`git clone https://github.com/ychetra/lookci && cd lookci\nnpm install && npm run build && npm link\n\ncd ~/your-mobile-app\nlookci init\nlookci capture\nlookci accept`}
-                  class="px-2 py-0.5 rounded hover:bg-white/10 text-zinc-300"
-                >
-                  <span data-copy-label>Copy</span>
-                </button>
-              </div>
-              <pre class="p-4 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>git clone https://github.com/ychetra/lookci &amp;&amp; cd lookci
-npm install &amp;&amp; npm run build &amp;&amp; npm link
-
-cd ~/your-mobile-app
-lookci init              # writes lookci.yml
-lookci capture           # captures every takeScreenshot: &lt;name&gt; step
-lookci accept            # human sets first baseline
-# ... edit UI ...
-lookci capture --affected main &amp;&amp; lookci diff
-lookci review            # opens local HTML comparison page</code></pre>
-            </div>
-          </section>
-
-          <section id="cli" class="p-6 sm:p-10 scroll-mt-20" style="border-color: var(--rail);">
-            <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">CLI commands</h2>
-            <p class="mt-2 text-sm" style="color: var(--fg-muted);">
-              Options are strictly scoped per subcommand—unknown flags fail fast instead of silently widening a command's scope.
-            </p>
-            <div class="mt-5 rounded-xl border divide-y overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
-              {commands.map((c) => (
-                <div class="p-4" style="border-color: var(--border);">
-                  <code class="font-mono text-xs sm:text-[13px] font-semibold" style="color: var(--fg);">{c.cmd}</code>
-                  <p class="mt-1 text-[13.5px] leading-relaxed" style="color: var(--fg-muted);">{c.desc}</p>
+    <section id="benchmark" class="doc-section">
+      <h2 class="doc-h2"><span>05</span>S1 benchmark</h2>
+      <p class="doc-lede">macOS 26.3 · Xcode 26.2 · iOS 26.3 · Maestro 2.13.0</p>
+      <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        {bars.map((b) => (
+          <figure class="rule m-0">
+            <figcaption class="text-[13px] font-medium" style="color: var(--fg);">{b.title}</figcaption>
+            <div class="mt-4 space-y-3">
+              {b.rows.map((r) => (
+                <div>
+                  <div class="flex items-baseline justify-between font-mono text-[11.5px]">
+                    <span style={`color: ${r.win ? "var(--fg)" : "var(--fg-subtle)"};`}>{r.label}</span>
+                    <span class={r.win ? "font-semibold" : ""} style={`color: ${r.win ? "var(--fg)" : "var(--fg-subtle)"};`}>{r.value}</span>
+                  </div>
+                  <div class="bar-track mt-1.5"><span class={r.win ? "bar bar-win" : "bar"} style={`width: max(${r.pct}%, 4px);`}></span></div>
                 </div>
               ))}
             </div>
-          </section>
-
-          <section id="config" class="p-6 sm:p-10 scroll-mt-20" style="border-color: var(--rail);">
-            <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">
-              <code class="font-mono">lookci.yml</code> schema
-            </h2>
-            <p class="mt-2 text-sm" style="color: var(--fg-muted);">
-              Validated strictly with Zod on load—typos and unknown keys throw with their exact field path.
-            </p>
-            <div class="mt-5 code-frame rounded-xl p-4 sm:p-5 text-[12.5px] leading-relaxed overflow-x-auto">
-              <pre class="m-0 text-zinc-200"><code>version: 1                          # required
-app:
-  ios: build/Release-iphonesimulator/App.app   # path to simulator .app
-flows: .maestro/                    # single YAML file or directory of flows
-device:
-  ios:
-    name: iPhone 16                 # exact simctl device name
-    # runtime: iOS 26.3             # optional; defaults to newest installed
-determinism:
-  locale: en_US                     # POSIX locale (default: en_US)
-  appearance: [light, dark]         # "light" | "dark" | ["light", "dark"]
-  reduceMotion: true                # default: true
-  masks: [dynamic-timestamp]        # accessibilityIdentifiers painted out
-  tolerance: 0                      # fraction of pixels allowed (0..0.1)
-affected:                           # glob -> screen names for --affected
-  "src/screens/Settings/**": [settings, settings-edit]</code></pre>
-            </div>
-          </section>
-
-          <section id="determinism" class="p-6 sm:p-10 scroll-mt-20" style="border-color: var(--rail);">
-            <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">
-              Verified determinism mechanics (iOS)
-            </h2>
-            <div class="mt-5 overflow-x-auto rounded-xl border" style="border-color: var(--border); background-color: var(--surface);">
-              <table class="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr class="border-b text-[11px] font-mono uppercase" style="border-color: var(--border); background-color: var(--bg-subtle); color: var(--fg-subtle);">
-                    <th class="py-3 px-4">Rule</th>
-                    <th class="py-3 px-4">Mechanism</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y" style="border-color: var(--border); color: var(--fg-muted);">
-                  <tr>
-                    <td class="py-3 px-4 font-medium" style="color: var(--fg);">Status bar</td>
-                    <td class="py-3 px-4"><code class="font-mono text-xs">simctl status_bar override --time 9:41</code> + iOS/iPadOS status-bar sibling stripping in the a11y adapter.</td>
-                  </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-medium" style="color: var(--fg);">Locale &amp; appearance</td>
-                    <td class="py-3 px-4"><code class="font-mono text-xs">simctl spawn defaults write -g AppleLanguages / AppleLocale</code> + <code class="font-mono text-xs">simctl ui appearance light|dark</code>.</td>
-                  </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-medium" style="color: var(--fg);">Reduce Motion</td>
-                    <td class="py-3 px-4"><code class="font-mono text-xs">simctl spawn defaults write com.apple.Accessibility ReduceMotionEnabled -bool true</code>.</td>
-                  </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-medium" style="color: var(--fg);">Settle loop</td>
-                    <td class="py-3 px-4"><code class="font-mono text-xs">simctl io screenshot</code> every 250 ms until 2 consecutive masked PNGs match (max 8 attempts).</td>
-                  </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-medium" style="color: var(--fg);">Environment fingerprint</td>
-                    <td class="py-3 px-4">SHA-256 of <code class="font-mono text-xs">&#123;platform, device, runtime, xcode, macos, arch&#125;</code> stored per 12-char id.</td>
-                  </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-medium" style="color: var(--fg);">A11y-ID masks</td>
-                    <td class="py-3 px-4">Frames scaled by <code class="font-mono text-xs">pngWidth / screenPoints</code> painted identically in both PNGs and stripped from the semantic tree.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section id="verified" class="p-6 sm:p-10 scroll-mt-20" style="border-color: var(--rail);">
-            <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">Spike S1 verification (D15)</h2>
-            <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
-              Tested on macOS 26.3, Xcode 26.2, iOS 26.3 Simulator, and Maestro 2.13.0. Driving flow segments through Maestro's built-in persistent <code class="font-mono text-xs">maestro mcp</code> stdio server (<code class="font-mono text-xs">run</code> + <code class="font-mono text-xs">inspect_screen</code>) ran 5 segmented screens + 5 hierarchy dumps in <strong>35.2 s</strong> versus <strong>44.1 s</strong> for a single whole-flow <code class="font-mono text-xs">maestro test</code> (<strong>0.80×</strong>), cutting per-screen hierarchy time from 13.2 s to <strong>121–147 ms</strong>.
-            </p>
-          </section>
-
-          <section id="license" class="p-6 sm:p-10 scroll-mt-20" style="border-color: var(--rail);">
-            <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">Open-core license split (D4)</h2>
-            <ul class="mt-3 space-y-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
-              <li><strong style="color: var(--fg);">Apache-2.0 (open source):</strong> CLI, capture runner, pixel + accessibility diff engine, and MCP server (<code class="font-mono text-xs">ychetra/lookci</code>).</li>
-              <li><strong style="color: var(--fg);">FSL-1.1-ALv2 (source-available, M2):</strong> Self-hostable review portal (single Docker image: Postgres + S3-compatible storage + GitHub App; converts to Apache-2.0 after 2 years).</li>
-              <li><strong style="color: var(--fg);">Commercial:</strong> Managed M4 Mac runners and enterprise SSO.</li>
-            </ul>
-          </section>
-        </div>
+          </figure>
+        ))}
       </div>
-    </div>
-  </div>
+      <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">End-to-end 5-screen diff: 0 changed pixels, 0 semantic diffs (D15).</p>
+    </section>
+
+    <section id="license" class="doc-section">
+      <h2 class="doc-h2"><span>06</span>License split</h2>
+      <div class="mt-5 lic-bar" role="img" aria-label="Apache-2.0, FSL-1.1-ALv2, Commercial">
+        {licenses.map((l) => <span class={`lic-seg ${l.cls}`}>{l.name}</span>)}
+      </div>
+      <ul class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {licenses.map((l) => (
+          <li>
+            <span class="font-mono text-[11px] uppercase tracking-wider" style="color: var(--fg-subtle);">{l.kind}</span>
+            <p class="mt-1 text-[13.5px] leading-snug" style="color: var(--fg);">{l.what}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <a href="/docs/mcp" class="next-link group">
+      <span class="text-[12px] font-mono" style="color: var(--fg-subtle);">Next</span>
+      <span class="text-[17px] font-medium" style="color: var(--fg);">Connect your coding agent over MCP <span class="inline-block group-hover:translate-x-0.5 transition-transform">→</span></span>
+    </a>
+  </DocsShell>
 </BaseLayout>
+
+<style>
+  /* Pipeline */
+  .pipeline {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+    list-style: none;
+    margin-bottom: 0;
+  }
+  @media (min-width: 48rem) {
+    .pipeline {
+      grid-template-columns: 1fr 1.75rem 1fr 1.75rem 1fr;
+      gap: 0;
+      align-items: stretch;
+    }
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1.1rem;
+    border-radius: 0.875rem;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-stage);
+    min-height: 11.5rem;
+  }
+  .stage-icon {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.55rem;
+    display: grid;
+    place-items: center;
+    color: var(--fg);
+    background-color: var(--well);
+    border: 1px solid var(--border);
+    margin-bottom: 0.5rem;
+  }
+  .stage-icon svg { width: 1.05rem; height: 1.05rem; }
+  .stage-k {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-subtle);
+  }
+  .stage-cmd {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .stage-sub {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--fg-muted);
+    margin-bottom: 0.75rem;
+  }
+  .stage-sub code { font-size: 11.5px; }
+  .sem {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 11px;
+    color: var(--fg-muted);
+    margin-bottom: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .sem i { font-style: normal; font-weight: 700; margin-right: 0.35rem; }
+  .arrow {
+    display: grid;
+    place-items: center;
+    color: var(--fg-subtle);
+    height: 1.5rem;
+  }
+  .arrow svg { width: 1rem; height: 1rem; transform: rotate(90deg); }
+  @media (min-width: 48rem) {
+    .arrow { height: auto; }
+    .arrow svg { transform: none; }
+  }
+
+  /* Chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    align-self: flex-start;
+    height: 1.6rem;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--fg-muted);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+  .chip b { color: var(--fg); font-weight: 600; }
+  .chip-sm { height: 1.3rem; padding: 0 0.5rem; font-size: 11px; font-family: var(--font-mono); }
+  .chip-gate, .chip-amber {
+    color: var(--diff-amber);
+    background-color: var(--diff-amber-bg);
+    border-color: var(--diff-amber-border);
+  }
+  .st-verified { color: var(--diff-green); background-color: var(--diff-green-bg); border-color: var(--diff-green-border); }
+  .st-built { color: var(--fg); }
+  .st-next { color: var(--diff-amber); background-color: var(--diff-amber-bg); border-color: var(--diff-amber-border); }
+
+  /* Sections */
+  .doc-section {
+    padding: 3rem 1.25rem;
+    border-bottom: 1px solid var(--rail);
+    scroll-margin-top: 4rem;
+  }
+  @media (min-width: 40rem) {
+    .doc-section { padding: 3.5rem 2.5rem; }
+  }
+  .doc-h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+  }
+  .doc-h2 > span {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--fg-subtle);
+  }
+  .doc-lede {
+    margin-top: 0.4rem;
+    font-size: 14px;
+    color: var(--fg-muted);
+  }
+
+  /* CLI rows */
+  .cmd-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    padding: 0.85rem 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .cmd-row:first-child { border-top: 0; }
+  @media (min-width: 48rem) {
+    .cmd-row {
+      grid-template-columns: max-content minmax(0, 1fr);
+      gap: 1.5rem;
+      align-items: center;
+    }
+  }
+  .cmd-args { color: var(--fg-subtle); margin-left: 0.4rem; font-size: 12px; }
+
+  /* YAML */
+  .yl { display: inline; }
+  .yg { color: transparent; margin-right: 0.9rem; font-size: 8px; vertical-align: 2px; user-select: none; }
+  .yg-on { color: #4ade80; }
+  .yk { color: var(--code-fg); }
+  .yv { color: #a5b4fc; }
+  .yc { color: var(--code-muted); opacity: 0.75; }
+  .legend-dot { width: 6px; height: 6px; border-radius: 999px; background-color: var(--diff-green-dot); }
+
+  /* Determinism tiles + bars */
+  .rule {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 1rem;
+    border-radius: 0.875rem;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background-color: var(--well);
+    overflow: hidden;
+  }
+  .bar { display: block; height: 100%; border-radius: 999px; background-color: var(--border-strong); }
+  .bar-win { background-color: var(--fg); }
+
+  /* License bar */
+  .lic-bar {
+    display: flex;
+    height: 2.5rem;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+  }
+  .lic-seg {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 0 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .lic-a { flex: 1.4; background-color: var(--fg); color: var(--bg); }
+  .lic-b { background-color: var(--well); color: var(--fg); border-left: 1px solid var(--border-strong); }
+  .lic-c {
+    color: var(--fg-muted);
+    border-left: 1px solid var(--border-strong);
+    background-image: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 7px);
+  }
+
+  .next-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 2rem 1.25rem;
+  }
+  @media (min-width: 40rem) { .next-link { padding: 2.5rem; } }
+  .next-link:hover { background-color: var(--bg-subtle); }
+</style>

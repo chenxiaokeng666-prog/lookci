@@ -1,147 +1,293 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import DocsShell from "../../components/docs/DocsShell.astro";
+import CodeBlock from "../../components/docs/CodeBlock.astro";
+import skill from "../../../../skills/lookci/SKILL.md?raw";
 
-const skillSnippet = `---
-name: lookci
-description: Visual review of real iOS app screens through the lookci MCP tools.
----
+const sections = [
+  { id: "loop", label: "The loop" },
+  { id: "setup", label: "Setup" },
+  { id: "tools", label: "Tools" },
+  { id: "skill", label: "SKILL.md" },
+];
 
-# lookci
+const setups = [
+  { id: "claude", label: "Claude Code", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
+  { id: "codex", label: "Codex", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
+  {
+    id: "agy",
+    label: "Antigravity",
+    file: "mcp_config.json",
+    code: `{\n  "mcpServers": {\n    "lookci": { "command": "lookci", "args": ["mcp"] }\n  }\n}`,
+  },
+];
 
-1. Capture with \`capture\` (pass \`affectedSince: "<base branch>"\` or \`screens\`).
-2. Compare with \`diff\`. Read semantic lines first (~, -, +, ↕).
-3. Fetch \`screen\` with \`kind: "diff"\` when pixels changed without semantic lines.
-   - Regression: fix the code and re-capture.
-   - Intended: call \`explain_intent\` with a 1-sentence note for the reviewer.
-4. Run \`audit\` on touched screens and fix new \`missing-label\` / \`small-target\` issues.
-5. Report run id + per-screen verdict to the human. Never run \`lookci accept\`.`;
+const loopTools = ["capture", "diff", "screen", "audit", "explain_intent"];
 
 const tools = [
-  { name: "capture", ship: "M1", input: `{ screens?: string[], affectedSince?: string }`, output: "Run id + per-screen settle status (stable / unstable).", notes: "Runs mapped Maestro flows over persistent maestro mcp with pinned status bar, locale, appearance, and Reduce Motion." },
-  { name: "diff", ship: "M1", input: `{ runId?: string }`, output: "Compact text report (unchanged / CHANGED with pixel % + semantic lines / NEW / MISSING).", notes: "Images are omitted from diff output so agents never waste tokens on unchanged screens." },
-  { name: "screen", ship: "M1", input: `{ screen: string, kind: "current" | "baseline" | "diff" | "a11y", runId?: string }`, output: "Base64 PNG image content or normalized A11yNode JSON.", notes: "Call on demand when a screen has pixel changes without semantic lines." },
-  { name: "audit", ship: "M1", input: `{ runId?: string }`, output: "Deterministic findings grouped by screen: missing-label, small-target (<44×44 pt), truncated (… / ...).", notes: "100% deterministic—no LLM judge." },
-  { name: "explain_intent", ship: "M1", input: `{ screen: string, note: string, runId?: string }`, output: "Confirmation ack; note persisted to intent.json and rendered in review.html / PR check.", notes: "Explains intentional UI updates to the human reviewer. Never modifies baselines." },
-  { name: "pr_status", ship: "M2", input: `{ pr: number }`, output: "Hosted portal check state + reviewer comments.", notes: "Ships with the M2 portal (not stubbed in M1 so dead tools never waste tokens)." },
+  { name: "capture", params: ["screens?: string[]", "affectedSince?: git-ref"], ret: "run id + settle status per screen" },
+  { name: "diff", params: ["runId?"], ret: "text: CHANGED · unchanged · NEW · MISSING, with ~ - + ↕ lines" },
+  { name: "screen", params: ["screen", 'kind: current | baseline | diff | a11y', "runId?"], ret: "PNG, or the a11y tree as JSON" },
+  { name: "audit", params: ["runId?"], ret: "missing-label · small-target < 44 pt · truncated" },
+  { name: "explain_intent", params: ["screen", "note", "runId?"], ret: "ack; note shown to the reviewer" },
+  { name: "pr_status", params: ["pr: number"], ret: "portal check state + comments", m2: true },
 ];
 ---
 
-<BaseLayout
-  title="MCP Server — lookci docs"
-  description="Connect lookci MCP to Claude Code, Codex, and Antigravity for deterministic mobile visual review before PR submission."
-  activeNav="mcp"
->
-  <div class="rail-band">
-    <div class="rail-frame divide-y" style="border-color: var(--rail);">
-      <header class="p-6 sm:p-10" style="border-color: var(--rail);">
-        <div class="inline-flex items-center gap-2 text-xs font-mono mb-3" style="color: var(--fg-subtle);">
-          <a href="/docs" class="hover:text-[var(--fg)]">Docs</a>
-          <span>/</span>
-          <span style="color: var(--fg);">MCP</span>
+<BaseLayout title="MCP — lookci docs" description="Give Claude Code, Codex and Antigravity eyes on real iOS screens with the lookci MCP server. Five tools, no approve tool." activeNav="mcp">
+  <DocsShell active="mcp" sections={sections}>
+    <header id="loop" class="px-5 sm:px-10 pt-10 pb-10 sm:pt-14 border-b scroll-mt-16" style="border-color: var(--rail);">
+      <h1 class="text-[2rem] sm:text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em]" style="color: var(--fg);">MCP</h1>
+      <p class="mt-2 text-[15px]" style="color: var(--fg-muted);">Your agent checks its own UI. Only you accept it.</p>
+
+      <div class="loop mt-8 well-stage bg-dot-grid rounded-2xl p-3 sm:p-4" role="img" aria-label="Coding agent calls five lookci MCP tools, which drive the iOS simulator. A wall with no approve tool separates them from the human, who runs lookci accept.">
+        <div class="node">
+          <span class="node-k">Agent</span>
+          <span class="node-t">Claude Code · Codex · Antigravity</span>
         </div>
-        <h1 class="text-3xl sm:text-4xl font-semibold tracking-[-0.03em]" style="color: var(--fg);">
-          lookci MCP Server
-        </h1>
-        <p class="mt-3 text-[15px] leading-relaxed max-w-2xl" style="color: var(--fg-muted);">
-          Run <code class="font-mono text-xs">lookci mcp</code> locally over stdio with zero account required. Give Claude Code, Codex, and Antigravity deterministic eyes on real iOS simulator screens.
-        </p>
-      </header>
-
-      <section class="p-6 sm:p-10 space-y-4" style="border-color: var(--rail);">
-        <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">1. Connect your coding agent</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div class="flex items-center justify-between text-xs font-mono" style="color: var(--code-muted);">
-              <span>Claude Code</span>
-              <button type="button" data-copy="claude mcp add lookci -- npx lookci mcp" class="hover:text-white"><span data-copy-label>Copy</span></button>
-            </div>
-            <pre class="text-xs leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>claude mcp add lookci -- npx lookci mcp</code></pre>
-          </div>
-
-          <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div class="flex items-center justify-between text-xs font-mono" style="color: var(--code-muted);">
-              <span>Codex (~/.codex/config.toml)</span>
-              <button type="button" data-copy={`[mcp_servers.lookci]\ncommand = "npx"\nargs = ["-y", "lookci", "mcp"]`} class="hover:text-white"><span data-copy-label>Copy</span></button>
-            </div>
-            <pre class="text-xs leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>[mcp_servers.lookci]
-command = "npx"
-args = ["-y", "lookci", "mcp"]</code></pre>
-          </div>
-
-          <div class="code-frame rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div class="flex items-center justify-between text-xs font-mono" style="color: var(--code-muted);">
-              <span>Antigravity / Cursor JSON</span>
-              <button type="button" data-copy={`{\n  "mcpServers": {\n    "lookci": {\n      "command": "npx",\n      "args": ["-y", "lookci", "mcp"]\n    }\n  }\n}`} class="hover:text-white"><span data-copy-label>Copy</span></button>
-            </div>
-            <pre class="text-xs leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>&#123;
-  "mcpServers": &#123;
-    "lookci": &#123;
-      "command": "npx",
-      "args": ["-y", "lookci", "mcp"]
-    &#125;
-  &#125;
-&#125;</code></pre>
-          </div>
+        <div class="link" aria-hidden="true"><span>stdio</span></div>
+        <div class="node node-main">
+          <span class="node-k">lookci mcp</span>
+          <span class="flex flex-wrap gap-1 mt-1">
+            {loopTools.map((t) => <code class="tchip">{t}</code>)}
+          </span>
         </div>
-      </section>
-
-      <section class="p-6 sm:p-10 space-y-4" style="border-color: var(--rail);">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">2. Tool surface (frozen by D11)</h2>
-          <span class="text-xs font-mono" style="color: var(--diff-red);">No accept / approve tool, ever</span>
+        <div class="link" aria-hidden="true"><span>maestro mcp</span></div>
+        <div class="node">
+          <span class="node-k">iOS Simulator</span>
+          <span class="node-t">pinned 9:41 · locale · motion off</span>
         </div>
+        <div class="wall" aria-hidden="true"><span>No approve tool</span></div>
+        <div class="node node-human">
+          <span class="node-k">Human</span>
+          <code class="node-t font-mono" style="color: var(--fg);">lookci accept</code>
+          <span class="node-t">→ new baseline</span>
+        </div>
+      </div>
+      <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">An agent that could approve its own baselines would accept its own bugs.</p>
+    </header>
 
-        <div class="rounded-xl border divide-y overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
-          {tools.map((t) => (
-            <div class="p-5" style="border-color: var(--border);">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <code class="font-mono text-sm font-semibold" style="color: var(--fg);">{t.name}</code>
-                  <code class="font-mono text-xs px-2 py-0.5 rounded" style="background-color: var(--surface-subtle); color: var(--fg-muted);">{t.input}</code>
-                </div>
-                <span
-                  class="text-[10.5px] font-mono px-2 py-0.5 rounded border"
-                  style={
-                    t.ship === "M1"
-                      ? "background-color: var(--diff-green-bg); border-color: var(--diff-green-border); color: var(--diff-green);"
-                      : "background-color: var(--surface-subtle); border-color: var(--border); color: var(--fg-subtle);"
-                  }
-                >
-                  {t.ship === "M1" ? "Available now" : "M2 Portal"}
-                </span>
-              </div>
-              <p class="mt-2 text-sm" style="color: var(--fg);"><strong>Returns:</strong> {t.output}</p>
-              <p class="mt-1 text-xs leading-relaxed" style="color: var(--fg-muted);">{t.notes}</p>
-            </div>
+    <section id="setup" class="doc-section">
+      <h2 class="doc-h2"><span>01</span>Setup</h2>
+      <p class="doc-lede">Build from source and <code class="font-mono text-[12.5px]">npm link</code> first. Not on npm yet.</p>
+      <div class="mt-5" data-tabs>
+        <div class="seg-control" role="tablist" aria-label="Agent">
+          {setups.map((s, i) => (
+            <button type="button" role="tab" id={`tab-${s.id}`} aria-controls={`panel-${s.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} class="seg-item h-8 px-3.5 text-[13px]">{s.label}</button>
           ))}
         </div>
-      </section>
-
-      <section id="skill" class="p-6 sm:p-10 space-y-4 scroll-mt-20" style="border-color: var(--rail);">
-        <h2 class="text-xl font-semibold tracking-tight" style="color: var(--fg);">
-          3. Drop into <code class="font-mono">AGENTS.md</code> or <code class="font-mono">skills/lookci/SKILL.md</code>
-        </h2>
-        <p class="text-sm" style="color: var(--fg-muted);">
-          Ships inside the npm package under <code class="font-mono text-xs">skills/lookci/SKILL.md</code>. Copy it so your agent follows the exact capture → diff → self-fix → explain loop.
-        </p>
-
-        <div class="code-frame rounded-xl overflow-hidden">
-          <div class="px-4 py-2 border-b flex items-center justify-between text-xs font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
-            <span>skills/lookci/SKILL.md</span>
-            <button type="button" data-copy={skillSnippet} class="px-2 py-0.5 rounded hover:bg-white/10 text-zinc-300">
-              <span data-copy-label>Copy</span>
-            </button>
+        {setups.map((s, i) => (
+          <div role="tabpanel" id={`panel-${s.id}`} aria-labelledby={`tab-${s.id}`} hidden={i !== 0} class="mt-3">
+            <CodeBlock title={s.file} code={s.code} />
           </div>
-          <pre class="p-4 sm:p-5 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>{skillSnippet}</code></pre>
-        </div>
-      </section>
+        ))}
+      </div>
+    </section>
 
-      <section class="p-6 sm:p-10" style="background-color: var(--bg-subtle); border-color: var(--rail);">
-        <h2 class="text-base font-semibold" style="color: var(--fg);">Why is there no agent approve tool?</h2>
-        <p class="mt-2 text-sm leading-relaxed max-w-3xl" style="color: var(--fg-muted);">
-          If an agent can both edit UI code and approve its own visual baselines, it will inevitably reward-hack failing checks by accepting broken layouts. In local mode, only the human runs <code class="font-mono text-xs">lookci accept</code>; in team CI (M2), approvals are enforced by GitHub identities in the review portal.
-        </p>
-      </section>
-    </div>
-  </div>
+    <section id="tools" class="doc-section">
+      <h2 class="doc-h2"><span>02</span>Tools</h2>
+      <p class="doc-lede">Five now, one with the portal. Images only when asked for.</p>
+      <ul class="mt-5 rounded-xl border overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
+        {tools.map((t) => (
+          <li class="tool-row">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <code class="font-mono text-[13.5px] font-semibold mr-1" style={`color: ${t.m2 ? "var(--fg-subtle)" : "var(--fg)"};`}>{t.name}</code>
+              {t.params.map((p) => <code class="pchip">{p}</code>)}
+              {t.m2 && <span class="pchip pchip-m2">M2</span>}
+            </div>
+            <span class="text-[13px] leading-snug" style="color: var(--fg-muted);"><span aria-hidden="true" style="color: var(--fg-subtle);">→ </span>{t.ret}</span>
+          </li>
+        ))}
+        <li class="tool-row tool-never">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <code class="font-mono text-[13.5px] font-semibold line-through" style="color: var(--fg-subtle);">accept / approve</code>
+            <span class="pchip pchip-never">never</span>
+          </div>
+          <span class="text-[13px]" style="color: var(--fg-muted);"><span aria-hidden="true" style="color: var(--fg-subtle);">→ </span>humans run <code class="font-mono">lookci accept</code></span>
+        </li>
+      </ul>
+    </section>
+
+    <section id="skill" class="doc-section">
+      <h2 class="doc-h2"><span>03</span><code class="font-mono text-[0.95em]">SKILL.md</code></h2>
+      <p class="doc-lede">The loop your agent follows. Save it as <code class="font-mono text-[12.5px]">skills/lookci/SKILL.md</code> or paste into <code class="font-mono text-[12.5px]">AGENTS.md</code>.</p>
+      <CodeBlock class="mt-5 skill-block" title="skills/lookci/SKILL.md" code={skill.trimEnd()} />
+    </section>
+
+    <a href="/docs" class="next-link group">
+      <span class="text-[12px] font-mono" style="color: var(--fg-subtle);">Back</span>
+      <span class="text-[17px] font-medium" style="color: var(--fg);"><span class="inline-block group-hover:-translate-x-0.5 transition-transform">←</span> CLI, config and determinism</span>
+    </a>
+  </DocsShell>
 </BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-tabs]").forEach((root) => {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const select = (tab: HTMLButtonElement) => {
+      tabs.forEach((t) => {
+        const on = t === tab;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute("aria-controls")!)!.hidden = !on;
+      });
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => select(t));
+      t.addEventListener("keydown", (e) => {
+        const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!d) return;
+        const next = tabs[(i + d + tabs.length) % tabs.length];
+        select(next);
+        next.focus();
+      });
+    });
+  });
+</script>
+
+<style>
+  /* Loop diagram: stacked on mobile, one row on lg */
+  .loop {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  @media (min-width: 64rem) {
+    .loop {
+      grid-template-columns: minmax(0, 1fr) 3.75rem minmax(0, 1.3fr) 5rem minmax(0, 1fr) 2.75rem minmax(0, 1fr);
+      align-items: stretch;
+    }
+  }
+  .node {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.9rem 1rem;
+    border-radius: 0.875rem;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-stage);
+    min-width: 0;
+  }
+  .node-main { border-color: var(--border-strong); }
+  .node-human { border-style: dashed; border-color: var(--border-strong); box-shadow: none; background-color: transparent; }
+  .node-k { font-size: 13.5px; font-weight: 600; color: var(--fg); }
+  .node-t { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+  .tchip {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.375rem;
+    color: var(--fg);
+    background-color: var(--well);
+    border: 1px solid var(--border);
+  }
+  /* Two-way connector: vertical line on mobile, horizontal on lg */
+  .link {
+    position: relative;
+    height: 2.25rem;
+    display: grid;
+    place-items: center;
+  }
+  .link::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--border-strong);
+  }
+  .link span {
+    position: relative;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--fg-subtle);
+    background-color: var(--well);
+    padding: 0 0.35rem;
+    white-space: nowrap;
+  }
+  @media (min-width: 64rem) {
+    .link { height: auto; }
+    .link::before { left: 0; right: 0; top: 50%; bottom: auto; border-left: 0; border-top: 1px solid var(--border-strong); }
+    .link span { font-size: 9.5px; padding: 0 0.25rem; }
+  }
+  .wall {
+    margin: 0.6rem 0;
+    height: 1.9rem;
+    display: grid;
+    place-items: center;
+    border-top: 2px dashed var(--diff-red);
+    border-bottom: 2px dashed var(--diff-red);
+  }
+  .wall span {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--diff-red);
+    white-space: nowrap;
+  }
+  @media (min-width: 64rem) {
+    .wall {
+      margin: 0 0.7rem;
+      height: auto;
+      border: 0;
+      border-left: 2px dashed var(--diff-red);
+      border-right: 2px dashed var(--diff-red);
+    }
+    .wall span { writing-mode: vertical-rl; transform: rotate(180deg); }
+  }
+
+  .doc-section {
+    padding: 3rem 1.25rem;
+    border-bottom: 1px solid var(--rail);
+    scroll-margin-top: 4rem;
+  }
+  @media (min-width: 40rem) { .doc-section { padding: 3.5rem 2.5rem; } }
+  .doc-h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+  }
+  .doc-h2 > span { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--fg-subtle); }
+  .doc-lede { margin-top: 0.4rem; font-size: 14px; color: var(--fg-muted); }
+
+  .tool-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+    padding: 0.85rem 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .tool-row:first-child { border-top: 0; }
+  @media (min-width: 64rem) {
+    .tool-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+  }
+  .tool-never { background-color: var(--bg-subtle); }
+  .pchip {
+    display: inline-flex;
+    align-items: center;
+    height: 1.3rem;
+    padding: 0 0.45rem;
+    border-radius: 0.375rem;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--fg-muted);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+  .pchip-m2 { color: var(--fg-subtle); border-style: dashed; background-color: transparent; }
+  .pchip-never { color: var(--diff-red); background-color: var(--diff-red-bg); border-color: var(--diff-red-border); }
+
+  :global(.skill-block pre) { max-height: 26rem; white-space: pre-wrap; }
+
+  .next-link { display: flex; flex-direction: column; gap: 0.25rem; padding: 2rem 1.25rem; }
+  @media (min-width: 40rem) { .next-link { padding: 2.5rem; } }
+  .next-link:hover { background-color: var(--bg-subtle); }
+</style>

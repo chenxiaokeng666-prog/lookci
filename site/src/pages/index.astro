@@ -38,9 +38,9 @@ const tools = [
 ];
 
 const clients = [
-  { key: "claude", label: "Claude Code", file: "terminal", code: "claude mcp add lookci -- npx lookci mcp" },
-  { key: "codex", label: "Codex", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "npx"\nargs = ["-y", "lookci", "mcp"]` },
-  { key: "antigravity", label: "Antigravity", file: "mcp_config.json", code: `{\n  "mcpServers": {\n    "lookci": { "command": "npx", "args": ["-y", "lookci", "mcp"] }\n  }\n}` },
+  { key: "claude", label: "Claude Code", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
+  { key: "codex", label: "Codex", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
+  { key: "antigravity", label: "Antigravity", file: "mcp_config.json", code: `{\n  "mcpServers": {\n    "lookci": { "command": "lookci", "args": ["mcp"] }\n  }\n}` },
 ];
 
 const plans = [

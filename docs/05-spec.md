@@ -126,6 +126,39 @@ No `accept`/`approve` tool, ever.
 - `docker-compose.yml`: portal + `postgres:17` + an S3-compatible store. ⚠️ MinIO is AGPL; offer SeaweedFS/Garage as alternatives in docs and let teams point at real S3/R2.
 - Migrations run on boot. Images content-addressed (`sha256` keys) → dedupe across runs.
 
+## 6b. Swarm Review — Multi-Cursor Live Inspection Canvas (M2 Portal UX & Demo Plan, D16)
+
+> Scoped strictly to **M2 (portal UX) & launch demo videos**. Never blocks M1 CLI or the 50-run stability gate.
+
+### Architecture (fast, zero device contention)
+1. **Single-stream capture per device:** `lookci capture` runs over one warm `maestro mcp` session (`run` + `inspect_screen`), or shards across multiple simulators in CI — **never** multiple agents/cursors fighting over one live simulator.
+2. **Parallel specialist fan-out over immutable artifacts:** Once each screen's PNG + normalized Maestro bounding-box JSON lands, fan out 3–4 specialist checkers in parallel over the static artifacts:
+   - `A11y / Tap Targets` (missing labels, `< 44×44 pt` targets)
+   - `Layout / Truncation` (overflow, shifted groups, `…` / `...` truncation)
+   - `Pixel Diff / Icons` (changed pixel regions, icon/contrast regressions)
+   - `Copy / Localization` (label diffs, missing/broken strings)
+3. **Structured streaming event contract:** Each checker streams findings over SSE/WebSocket as:
+   ```ts
+   type InspectionEvent = {
+     agent: "a11y" | "layout" | "pixel" | "copy";
+     rect: [x: number, y: number, w: number, h: number]; // points, scaled onto screen
+     crop?: string; // optional cropped PNG ref for offending element
+     severity: "info" | "warn" | "error";
+     note: string;
+   };
+   ```
+
+### Premium UX ("Figma multiplayer for AI QA")
+- **Live runs:** 3–4 calm, labeled cursors glide smoothly to each real `rect`, draw a crisp crop marquee around the offending icon/label/card, and drop an anchored severity pin as events arrive.
+- **Anti-gimmick guardrails:**
+  - **Zero artificial delay** — never sleep or pad fast checks for theater.
+  - **Completed runs render all pins instantly** on open, with an optional **`▶ Replay`** toggle for demos, async PR walkthroughs, and social clips.
+  - **Real defects only** — cursors only box verified diffs/audit findings, never noisy decorative scanning.
+  - **Deterministic gate unchanged (D3/D11):** Swarm Review visualizes findings and accelerates human review; humans still own `accept`/approval.
+
+### Brand & integration marks (landing page, docs, portal)
+- **Official SVG logos only:** Always use official/original brand SVGs (Anthropic/Claude, OpenAI/Codex, Gemini/Antigravity, Cursor, GitHub, Maestro, Apple, Android) sourced from official brand kits, `svgl.app`, or `simple-icons` — never hand-drawn knockoff SVGs or generic emoji/placeholder icons. Keep proportions exact, clean monochrome or official brand palette, and consistent clear space.
+
 ## 7. M1 repo layout
 
 ```

@@ -188,7 +188,7 @@ Ship it as: `npx lookci mcp` (stdio) + one **agent skill / AGENTS.md snippet** t
 | Step | Effort | Pass bar | Kill / pivot bar |
 |---|---|---|---|
 | 1. **Dogfood** on journaly + pocketify + daytella via own Mac Mini (BYO runner, Maestro flows) | 1–2 wks | < 2% flaky diffs over 50 runs; caught ≥ 1 real regression | Flake > 10% after determinism work → the core promise fails |
-| 2. **Record 3 real PR demos** (agent breaks a screen it didn't touch → lookci catches → agent fixes) | 2–3 days | Each demo < 90 s, real repo | — |
+| 2. **Record 3 real PR demos** (agent breaks a screen it didn't touch → lookci catches → agent fixes; include **Swarm Review** multi-cursor replay on immutable PNG + a11y JSON for M2 portal teaser) | 2–3 days | Each demo < 90 s, real repo | — |
 | 3. **Collect 20 pain quotes** (r/reactnative, r/iOSProgramming, Expo/RN Discords, X, mobile leads you DM) | 1 wk | ≥ 10 describe visual regressions reaching prod / review pain | < 5 → visual review is a vitamin |
 | 4. **5 design-partner teams** on Stage 1 (you do setup for them) | 3–4 wks | ≥ 3 keep the check *required* after 2 weeks | Teams disable the check → noise problem |
 | 5. **Pre-sell**: ask design partners for **$49/mo** (or annual LOI) | — | **≥ 3 paying** | 0 paying after 5 asks → re-position (maybe agent-only tool / job-cred project) |
