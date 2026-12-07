@@ -4,119 +4,85 @@ interface Props {
 }
 
 const { activeNav = "home" } = Astro.props;
+const links = [
+  { href: "/#how", label: "How it works", key: "" },
+  { href: "/#agents", label: "Agents", key: "" },
+  { href: "/#pricing", label: "Pricing", key: "" },
+  { href: "/docs", label: "Docs", key: "docs" },
+];
 ---
 
 <header
-  class="sticky top-0 z-40 border-b backdrop-blur-md"
-  style="background-color: color-mix(in srgb, var(--bg) 86%, transparent); border-color: var(--rail);"
+  class="sticky top-0 z-40 backdrop-blur-md"
+  style="background-color: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--border);"
 >
-  <div class="rail-frame px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-    <a href="/" class="inline-flex items-center gap-2.5 shrink-0 group" aria-label="lookci home">
-      <span
-        class="w-7 h-7 rounded-lg flex items-center justify-center"
-        style="background: linear-gradient(180deg, var(--btn-solid-top), var(--btn-solid-bottom)); box-shadow: inset 0 1px 0 var(--btn-solid-inset), 0 1px 2px rgba(0,0,0,0.2);"
-      >
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="4" y="3.5" width="9.5" height="17" rx="2" stroke="var(--btn-solid-fg)" stroke-width="1.75" />
-          <rect x="10.5" y="3.5" width="9.5" height="17" rx="2" stroke="var(--btn-solid-fg)" stroke-width="1.75" stroke-opacity="0.38" />
-          <line x1="12" y1="2" x2="12" y2="22" stroke="#22c55e" stroke-width="1.9" stroke-linecap="round" />
-        </svg>
-      </span>
-      <span class="font-semibold tracking-[-0.02em] text-[15px]" style="color: var(--fg);">
-        lookci
-      </span>
-      <span
-        class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono rounded border"
-        style="background-color: var(--surface-subtle); border-color: var(--border); color: var(--fg-subtle);"
-      >
-        v2
-      </span>
+  <div class="wrap h-14 flex items-center justify-between gap-4">
+    <a href="/" class="inline-flex items-center gap-2 shrink-0" aria-label="lookci home">
+      <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+        <rect x="11" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" stroke-opacity="0.35" />
+        <line x1="12" y1="1" x2="12" y2="23" stroke="var(--diff-green-dot)" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+      <span class="font-semibold tracking-[-0.03em] text-[16px]">lookci</span>
     </a>
 
-    <nav aria-label="Primary" class="hidden md:flex items-center gap-0.5 text-[13px] font-medium">
-      <a
-        href="/#features"
-        class="px-3 py-1.5 rounded-lg hover:bg-[var(--surface-subtle)]"
-        style="color: var(--fg-muted);"
-      >
-        Features
-      </a>
-      <a
-        href="/#determinism"
-        class="px-3 py-1.5 rounded-lg hover:bg-[var(--surface-subtle)]"
-        style="color: var(--fg-muted);"
-      >
-        Determinism
-      </a>
-      <a
-        href="/#pricing"
-        class="px-3 py-1.5 rounded-lg hover:bg-[var(--surface-subtle)]"
-        style="color: var(--fg-muted);"
-      >
-        Pricing
-      </a>
-      <a
-        href="/docs"
-        class="px-3 py-1.5 rounded-lg hover:bg-[var(--surface-subtle)]"
-        style={activeNav === "docs" ? "color: var(--fg); background-color: var(--surface-subtle);" : "color: var(--fg-muted);"}
-      >
-        Docs
-      </a>
-      <a
-        href="/docs/mcp"
-        class="px-3 py-1.5 rounded-lg hover:bg-[var(--surface-subtle)] inline-flex items-center gap-1.5"
-        style={activeNav === "mcp" ? "color: var(--fg); background-color: var(--surface-subtle);" : "color: var(--fg-muted);"}
-      >
-        MCP
-        <span class="w-1.5 h-1.5 rounded-full" style="background-color: var(--diff-green-dot);" aria-hidden="true"></span>
-      </a>
+    <nav aria-label="Primary" class="hidden md:flex items-center gap-1 text-[13.5px]">
+      {links.map((l) => {
+        const active = (l.key === "docs" && (activeNav === "docs" || activeNav === "mcp"));
+        return (
+          <a
+            href={l.href}
+            class="nav-link px-3 py-1.5 rounded-lg"
+            aria-current={active ? "page" : undefined}
+          >
+            {l.label}
+          </a>
+        );
+      })}
     </nav>
 
-    <div class="flex items-center gap-2 shrink-0">
-      <a
-        href="/docs"
-        class="md:hidden inline-flex items-center h-8 px-2.5 rounded-lg text-[12.5px] font-medium btn-outline"
-      >
-        Docs
-      </a>
-
+    <div class="flex items-center gap-1.5 shrink-0">
+      <a href="/docs" class="nav-link md:hidden px-2.5 py-1.5 rounded-lg text-[13.5px]">Docs</a>
       <a
         href="https://github.com/ychetra/lookci"
         target="_blank"
         rel="noreferrer"
-        class="hidden sm:inline-flex items-center gap-1.5 h-8 px-3 text-[12.5px] btn-outline"
+        class="icon-btn hidden sm:inline-flex"
         aria-label="lookci on GitHub"
       >
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
         </svg>
-        <span>GitHub</span>
       </a>
-
-      <button
-        type="button"
-        id="theme-toggle"
-        class="w-8 h-8 btn-outline"
-        aria-label="Toggle dark mode"
-        title="Switch light / dark mode"
-      >
-        <svg class="w-3.5 h-3.5 theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch to dark mode" aria-pressed="false">
+        <svg class="w-4 h-4 theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         </svg>
-        <svg class="w-3.5 h-3.5 theme-icon-sun hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="w-4 h-4 theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4" />
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
         </svg>
       </button>
-
-      <a href="/#waitlist" class="h-8 px-3 text-[12.5px] btn-tactile">
-        Get access
-      </a>
+      <a href="/#waitlist" class="btn-tactile h-8 px-3.5 text-[13px] ml-1.5">Get access</a>
     </div>
   </div>
 </header>
 
 <style>
+  .nav-link { color: var(--fg-muted); }
+  .nav-link:hover, .nav-link[aria-current="page"] { color: var(--fg); }
+  .icon-btn {
+    width: 2rem;
+    height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    color: var(--fg-muted);
+  }
+  .icon-btn:hover { color: var(--fg); background-color: var(--surface-subtle); }
+  .icon-btn:active { transform: scale(0.94); }
+  .theme-icon-sun { display: none; }
   :global([data-theme="dark"]) .theme-icon-moon { display: none; }
   :global([data-theme="dark"]) .theme-icon-sun { display: block; }
 </style>
@@ -125,20 +91,21 @@ const { activeNav = "home" } = Astro.props;
   (() => {
     const btn = document.getElementById("theme-toggle");
     if (!btn) return;
+    const root = document.documentElement;
     const sync = () => {
-      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      const dark = root.getAttribute("data-theme") === "dark";
       btn.setAttribute("aria-pressed", String(dark));
       btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     };
     sync();
     btn.addEventListener("click", () => {
-      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
       const apply = () => {
-        document.documentElement.setAttribute("data-theme", next);
+        root.setAttribute("data-theme", next);
         try { localStorage.setItem("lookci-theme", next); } catch {}
         sync();
       };
-      if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         document.startViewTransition(apply);
       } else {
         apply();

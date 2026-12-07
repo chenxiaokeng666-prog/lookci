@@ -1,635 +1,298 @@
 ---
-// Architectural Interactive Workbench:
-// Drag-to-scrub Baseline vs PR iOS 26 viewport (with Light/Dark iOS preview),
-// Pixel Diff & A11y Mask overlays, synced semantic diff inspector, and Agent MCP Loop.
+// Hero demo built from real Journaly captures. The "PR" frame is the same screen with the stat grid
+// shifted 10px; the red overlay is the computed pixel diff between the two (scripts in the design notes).
+const modes = [
+  { key: "slide", label: "Slide", hint: "Drag across the phone" },
+  { key: "diff", label: "Diff", hint: "Only changed pixels" },
+  { key: "mask", label: "Mask", hint: "Ignore live regions" },
+];
 ---
 
-<div class="surface-workbench rounded-2xl overflow-hidden border" style="border-color: var(--border-strong);" id="workbench">
-  <!-- Window Header -->
-  <div
-    class="px-4 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-3"
-    style="border-color: var(--border); background-color: var(--bg-subtle);"
-  >
-    <div class="flex items-center gap-3 min-w-0">
-      <div class="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-        <span class="w-2.5 h-2.5 rounded-full border" style="border-color: var(--border-strong); background-color: var(--surface);"></span>
-        <span class="w-2.5 h-2.5 rounded-full border" style="border-color: var(--border-strong); background-color: var(--surface);"></span>
-        <span class="w-2.5 h-2.5 rounded-full border" style="border-color: var(--border-strong); background-color: var(--surface);"></span>
-      </div>
-      <div class="h-3.5 w-px hidden sm:block" style="background-color: var(--rail);"></div>
-      <span class="text-[11.5px] font-mono truncate" style="color: var(--fg-subtle);">
-        pr/142 · <span style="color: var(--fg);">settings</span> · fp:43e8f32b2090 · iPhone 16 (iOS 26.3)
-      </span>
-    </div>
-
-    <div class="seg-control text-[12px]" role="tablist" aria-label="Workbench mode">
-      <button type="button" role="tab" aria-selected="true" data-wb-tab="diff" class="seg-item px-3 py-1">
-        Visual + Semantic Diff
+<div class="wb" data-wb data-mode="slide" style="--split: 50%;">
+  <div class="wb-modes" role="tablist" aria-label="Diff view">
+    {modes.map((m, i) => (
+      <button
+        type="button"
+        role="tab"
+        class="wb-mode"
+        data-mode={m.key}
+        aria-selected={i === 0 ? "true" : "false"}
+        aria-controls="wb-screen"
+      >
+        <span class="wb-mode-label">{m.label}</span>
+        <span class="wb-mode-hint">{m.hint}</span>
       </button>
-      <button type="button" role="tab" aria-selected="false" data-wb-tab="mcp" class="seg-item px-3 py-1">
-        Agent MCP Loop
-      </button>
-    </div>
+    ))}
   </div>
 
-  <!-- TAB 1: VISUAL + SEMANTIC DIFF -->
-  <div data-wb-panel="diff" class="grid grid-cols-1 lg:grid-cols-12">
-    <!-- Left Stage: iPhone Diff Viewport -->
-    <div
-      class="lg:col-span-6 p-5 sm:p-6 border-b lg:border-b-0 lg:border-r bg-dot-grid flex flex-col items-center justify-between gap-4"
-      style="border-color: var(--border); background-color: var(--bg-subtle);"
-    >
-      <!-- Stage Controls -->
-      <div class="w-full flex flex-wrap items-center justify-between gap-2">
-        <div class="seg-control text-[11.5px]" role="group" aria-label="Diff view mode">
-          <button type="button" data-diff-mode="split" class="seg-item px-2.5 py-1">Split</button>
-          <button type="button" data-diff-mode="overlay" class="seg-item px-2.5 py-1">Pixel diff</button>
-          <button type="button" data-diff-mode="mask" class="seg-item px-2.5 py-1">A11y mask</button>
+  <figure class="wb-phone-col">
+    <div class="phone wb-phone">
+      <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="Journaly performance screen, baseline vs PR">
+        <img class="only-light wb-base" src="/screens/performance-light.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" fetchpriority="high" decoding="async" />
+        <img class="only-dark wb-base" src="/screens/performance-dark.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" decoding="async" />
+        <div class="wb-layer wb-pr" aria-hidden="true">
+          <img class="only-light" src="/screens/performance-light-pr.webp" width="460" height="1000" alt="" decoding="async" />
+          <img class="only-dark" src="/screens/performance-dark-pr.webp" width="460" height="1000" alt="" decoding="async" />
         </div>
-
-        <div class="flex items-center gap-2">
-          <div class="seg-control text-[11px] font-mono" role="group" aria-label="Simulated iOS appearance">
-            <button type="button" data-phone-theme="light" class="seg-item px-2 py-0.5" data-active="true">Light</button>
-            <button type="button" data-phone-theme="dark" class="seg-item px-2 py-0.5">@dark</button>
-          </div>
-          <span
-            class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-mono font-medium border"
-            style="background-color: var(--diff-red-bg); border-color: var(--diff-red-border); color: var(--diff-red);"
-          >
-            3.20%
-          </span>
+        <div class="wb-layer wb-diff" aria-hidden="true">
+          <img class="only-light" src="/screens/performance-light-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" />
+          <img class="only-dark" src="/screens/performance-dark-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" />
         </div>
-      </div>
-
-      <!-- Titanium-Bezel iPhone 16 Frame -->
-      <div class="relative w-full max-w-[292px] select-none my-1">
-        <div
-          id="phone-stage"
-          data-ios-theme="light"
-          class="relative w-full aspect-[9/16.4] rounded-[38px] p-[9px] overflow-hidden"
-          style="background: linear-gradient(145deg, #27272a 0%, #111113 45%, #1f1f23 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16), 0 20px 44px -16px rgba(9,9,11,0.45);"
-        >
-          <!-- Screen Viewport -->
-          <div class="phone-screen relative w-full h-full rounded-[29px] overflow-hidden font-sans">
-            <!-- LAYER A: BASELINE -->
-            <div class="phone-layer absolute inset-0 flex flex-col">
-              <div class="px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-tight">
-                <span>09:41</span>
-                <div class="w-[62px] h-[15px] rounded-full bg-black"></div>
-                <div class="flex items-center gap-1">
-                  <svg class="w-3 h-2.5" viewBox="0 0 16 12" fill="currentColor" aria-hidden="true">
-                    <rect x="0" y="8" width="2.5" height="4" rx="0.6" />
-                    <rect x="4" y="5.5" width="2.5" height="6.5" rx="0.6" />
-                    <rect x="8" y="3" width="2.5" height="9" rx="0.6" />
-                    <rect x="12" y="0.5" width="2.5" height="11.5" rx="0.6" />
-                  </svg>
-                  <span class="inline-block w-4 h-2 rounded-[2.5px] border border-current p-[1px]">
-                    <span class="block w-full h-full bg-current rounded-[1px]"></span>
-                  </span>
-                </div>
-              </div>
-
-              <!-- iOS Nav Bar -->
-              <div class="phone-nav px-3.5 py-2 flex items-center justify-between border-b">
-                <span class="text-[11px] opacity-55 inline-flex items-center gap-0.5">‹ Back</span>
-                <span class="text-[12px] font-semibold tracking-tight">Settings</span>
-                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-600 phone-save-pill">Save</span>
-              </div>
-
-              <!-- Baseline Grouped Inset List -->
-              <div class="p-3 space-y-2.5 flex-1">
-                <div class="phone-card rounded-xl border divide-y">
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Workspace Plan</span>
-                    <span class="opacity-55">Team · $49</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Required Check</span>
-                    <span class="w-7 h-4 rounded-full bg-emerald-500 inline-flex items-center justify-end p-0.5">
-                      <span class="w-3 h-3 rounded-full bg-white shadow-xs"></span>
-                    </span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Simulator</span>
-                    <span class="opacity-55 font-mono text-[10px]">iPhone 16</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Reduce Motion</span>
-                    <span class="text-emerald-600 font-medium">On</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Mask IDs</span>
-                    <span class="opacity-55 font-mono text-[10px]">2 rules</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Notifications</span>
-                    <span class="opacity-55">PR only</span>
-                  </div>
-                </div>
-
-                <!-- Removed in PR -->
-                <div class="px-1.5 flex items-center justify-between text-[10px] opacity-50">
-                  <span>Last synced 2m ago</span>
-                  <span class="font-mono">v2.1.0</span>
-                </div>
-
-                <!-- Dynamic Masked Row -->
-                <div class="px-1.5 pt-0.5 text-[10px] font-mono opacity-45 flex items-center justify-between">
-                  <span>Heartbeat</span>
-                  <span>14:21:08 UTC</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- LAYER B: PR #142 HEAD -->
-            <div id="pr-layer" class="phone-layer absolute inset-0 flex flex-col" style="clip-path: inset(0 0 0 50%);">
-              <div class="px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-tight">
-                <span>09:41</span>
-                <div class="w-[62px] h-[15px] rounded-full bg-black"></div>
-                <div class="flex items-center gap-1">
-                  <svg class="w-3 h-2.5" viewBox="0 0 16 12" fill="currentColor" aria-hidden="true">
-                    <rect x="0" y="8" width="2.5" height="4" rx="0.6" />
-                    <rect x="4" y="5.5" width="2.5" height="6.5" rx="0.6" />
-                    <rect x="8" y="3" width="2.5" height="9" rx="0.6" />
-                    <rect x="12" y="0.5" width="2.5" height="11.5" rx="0.6" />
-                  </svg>
-                  <span class="inline-block w-4 h-2 rounded-[2.5px] border border-current p-[1px]">
-                    <span class="block w-full h-full bg-current rounded-[1px]"></span>
-                  </span>
-                </div>
-              </div>
-
-              <!-- Nav Bar: Save -> Submit -->
-              <div class="phone-nav px-3.5 py-2 flex items-center justify-between border-b">
-                <span class="text-[11px] opacity-55 inline-flex items-center gap-0.5">‹ Back</span>
-                <span class="text-[12px] font-semibold tracking-tight">Settings</span>
-                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-600 text-white">Submit</span>
-              </div>
-
-              <!-- PR Body: Banner pushes 6 rows down +44pt -->
-              <div class="p-3 space-y-2.5 flex-1">
-                <div class="phone-banner rounded-lg px-2.5 py-2 border flex items-center justify-between text-[10px]">
-                  <span class="font-medium">Xcode 26.3 runtime</span>
-                  <span class="font-semibold">Re-baseline</span>
-                </div>
-
-                <div class="phone-card rounded-xl border divide-y">
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Workspace Plan</span>
-                    <span class="opacity-55">Team · $49</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Required Check</span>
-                    <span class="w-7 h-4 rounded-full bg-emerald-500 inline-flex items-center justify-end p-0.5">
-                      <span class="w-3 h-3 rounded-full bg-white shadow-xs"></span>
-                    </span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Simulator</span>
-                    <span class="opacity-55 font-mono text-[10px]">iPhone 16</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Reduce Motion</span>
-                    <span class="text-emerald-600 font-medium">On</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Mask IDs</span>
-                    <span class="opacity-55 font-mono text-[10px]">2 rules</span>
-                  </div>
-                  <div class="px-3 py-2 flex items-center justify-between text-[11px]">
-                    <span class="font-medium">Notifications</span>
-                    <span class="opacity-55">PR only</span>
-                  </div>
-                </div>
-
-                <!-- Masked timestamp changed, ignored by mask -->
-                <div class="px-1.5 pt-0.5 text-[10px] font-mono opacity-45 flex items-center justify-between">
-                  <span>Heartbeat</span>
-                  <span>14:25:42 UTC</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- LAYER C: PIXEL DIFF OVERLAY -->
-            <div id="pixel-overlay" class="absolute inset-0 pointer-events-none hidden bg-white/78 backdrop-grayscale">
-              <div class="absolute top-[37px] right-[11px] w-[55px] h-[22px] rounded bg-red-500/45 border border-red-600"></div>
-              <div class="absolute top-[74px] left-[12px] right-[12px] h-[34px] rounded-lg bg-red-500/35 border border-red-600"></div>
-              <div class="absolute top-[117px] left-[12px] right-[12px] h-[202px] rounded-xl bg-red-500/18 border border-red-500/75"></div>
-              <div class="absolute bottom-[40px] left-[12px] right-[12px] h-[24px] rounded border border-violet-600 bg-violet-500/20 flex items-center justify-center">
-                <span class="text-[8.5px] font-mono font-semibold text-violet-900 bg-white/95 px-1.5 rounded">
-                  masked [id heartbeat] · ignored
-                </span>
-              </div>
-            </div>
-
-            <!-- LAYER D: A11Y MASK OVERLAY -->
-            <div id="mask-overlay" class="absolute inset-0 pointer-events-none hidden">
-              <div class="absolute top-0 left-0 right-0 h-[31px] bg-emerald-500/18 border-b border-dashed border-emerald-600 flex items-center justify-center">
-                <span class="text-[8px] font-mono font-semibold text-emerald-950 bg-white/95 px-1.5 rounded">
-                  status bar pinned + stripped
-                </span>
-              </div>
-              <div class="absolute bottom-[38px] left-[10px] right-[10px] h-[28px] rounded-md border-2 border-dashed border-violet-600 bg-violet-500/18 flex items-center justify-center">
-                <span class="text-[8.5px] font-mono font-semibold text-violet-950 bg-white/95 px-1.5 py-0.5 rounded shadow-xs">
-                  accessibilityId: "heartbeat"
-                </span>
-              </div>
-            </div>
-
-            <!-- LAYER E: SEMANTIC FOCUS BOXES -->
-            <div data-focus-box="save" class="focus-box absolute top-[35px] right-[9px] w-[59px] h-[26px] rounded-md border-2 border-amber-500 bg-amber-400/22 pointer-events-none opacity-0 transition-opacity duration-150"></div>
-            <div data-focus-box="removed" class="focus-box absolute bottom-[64px] left-[10px] right-[10px] h-[22px] rounded-md border-2 border-red-500 bg-red-400/20 pointer-events-none opacity-0 transition-opacity duration-150"></div>
-            <div data-focus-box="shifted" class="focus-box absolute top-[115px] left-[10px] right-[10px] h-[206px] rounded-xl border-2 border-sky-500 bg-sky-400/15 pointer-events-none opacity-0 transition-opacity duration-150"></div>
-
-            <!-- Scrubber Line & Handle -->
-            <div id="scrub-chrome" class="absolute inset-0 pointer-events-none">
-              <div
-                id="scrub-line"
-                class="absolute top-0 bottom-0 w-[1.5px] bg-zinc-950 shadow-[0_0_0_1px_rgba(255,255,255,0.7)]"
-                style="left: 50%;"
-              >
-                <div class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-zinc-950 text-white border-2 border-white shadow-md flex items-center justify-center">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                    <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
-                  </svg>
-                </div>
-              </div>
-              <span class="absolute bottom-2.5 left-2.5 text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-950/80 text-white">
-                Baseline
-              </span>
-              <span class="absolute bottom-2.5 right-2.5 text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-950/80 text-emerald-300">
-                PR #142
-              </span>
-            </div>
-
-            <input
-              id="scrub-input"
-              type="range"
-              min="8"
-              max="92"
-              value="50"
-              aria-label="Scrub between baseline and PR screenshot"
-              class="scrub-range absolute inset-0 w-full h-full z-20 m-0 cursor-ew-resize"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div class="w-full flex items-center justify-between text-[11px] font-mono" style="color: var(--fg-subtle);">
-        <span>Drag to scrub</span>
-        <span id="scrub-readout">50% / 50%</span>
+        <div class="wb-mask" aria-hidden="true"></div>
+        <input class="wb-range" type="range" min="0" max="100" value="50" aria-label="Scrub between baseline and PR" />
+        <div class="wb-handle" aria-hidden="true"><span class="wb-knob"></span></div>
       </div>
     </div>
+    <figcaption class="wb-caption font-mono">
+      <span>baseline</span>
+      <span class="wb-caption-mid">performance</span>
+      <span>PR #142</span>
+    </figcaption>
+  </figure>
 
-    <!-- Right Stage: Semantic Diff Terminal + Audit + Human Gate -->
-    <div class="lg:col-span-6 flex flex-col justify-between divide-y" style="border-color: var(--border);">
-      <!-- Terminal Output -->
-      <div class="p-5 sm:p-6 space-y-3" style="border-color: var(--border);">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-mono font-semibold" style="color: var(--fg);">$ lookci diff</span>
-            <span
-              class="text-[10.5px] font-mono px-1.5 py-0.5 rounded border"
-              style="background-color: var(--diff-red-bg); border-color: var(--diff-red-border); color: var(--diff-red);"
-            >
-              exit 1
-            </span>
-          </div>
-          <span class="text-[11px] font-mono" style="color: var(--fg-subtle);">hover or click lines</span>
-        </div>
-
-        <div class="code-frame rounded-xl p-4 font-mono text-[12px] leading-relaxed space-y-1.5 overflow-x-auto">
-          <div class="flex items-center justify-between text-[10.5px] pb-2 mb-2 border-b" style="border-color: var(--code-border); color: var(--code-muted);">
-            <span>run 2026-12-07T07-50-46Z</span>
-            <span>5 screens · 35.2s</span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-zinc-100 font-semibold">settings</span>
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-500/20 text-red-300">CHANGED</span>
-            <span class="text-zinc-400">pixels 3.20%</span>
-            <span class="text-zinc-500">(2 semantic)</span>
-          </div>
-
-          <button
-            type="button"
-            data-diff-focus="save"
-            class="diff-line w-full text-left px-2 py-1 rounded-md hover:bg-white/10 focus-visible:bg-white/10 flex items-start gap-2 text-amber-300"
-          >
-            <span class="shrink-0 font-bold">~</span>
-            <span>button <span class="text-zinc-400">"Save"</span> → <span class="text-white font-semibold">"Submit"</span> <span class="text-zinc-500 ml-1">[id save]</span></span>
-          </button>
-
-          <button
-            type="button"
-            data-diff-focus="removed"
-            class="diff-line w-full text-left px-2 py-1 rounded-md hover:bg-white/10 focus-visible:bg-white/10 flex items-start gap-2 text-red-300"
-          >
-            <span class="shrink-0 font-bold">-</span>
-            <span>text <span class="text-zinc-300">"Last synced 2m ago"</span></span>
-          </button>
-
-          <button
-            type="button"
-            data-diff-focus="shifted"
-            class="diff-line w-full text-left px-2 py-1 rounded-md hover:bg-white/10 focus-visible:bg-white/10 flex items-start gap-2 text-sky-300"
-          >
-            <span class="shrink-0 font-bold">↕</span>
-            <span>6 elements shifted <span class="text-zinc-400">(0, +44 pt)</span></span>
-          </button>
-
-          <div class="pt-1.5 grid grid-cols-2 gap-x-4 text-zinc-400">
-            <div><span class="text-zinc-200">profile</span> <span class="text-emerald-400 ml-2">unchanged</span></div>
-            <div><span class="text-zinc-200">billing</span> <span class="text-emerald-400 ml-2">unchanged</span></div>
-            <div class="col-span-2"><span class="text-zinc-200">onboarding-2</span> <span class="text-sky-400 ml-2">NEW (no baseline)</span></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Deterministic Audit Strip -->
-      <div class="px-5 sm:px-6 py-4 space-y-2" style="border-color: var(--border); background-color: var(--bg-subtle);">
-        <div class="flex items-center justify-between">
-          <span class="text-[11.5px] font-semibold tracking-tight" style="color: var(--fg);">Deterministic A11y Audit</span>
-          <span class="text-[10.5px] font-mono" style="color: var(--fg-subtle);">0 LLM calls · reproducible</span>
-        </div>
-        <div class="font-mono text-[11.5px] space-y-1.5" style="color: var(--fg-muted);">
-          <div class="flex items-center justify-between gap-2">
-            <span><span class="font-semibold" style="color: var(--diff-amber);">small-target</span> textfield [id search-field]</span>
-            <span style="color: var(--fg-subtle);">740×22 pt</span>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span><span class="font-semibold" style="color: var(--diff-mask);">masked</span> [id heartbeat]</span>
-            <span style="color: var(--diff-green);">0 false diffs</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Agent Intent + Human Sign-off Bar -->
-      <div class="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-color: var(--border);">
-        <div class="min-w-0">
-          <div class="text-[10.5px] font-mono uppercase tracking-wider" style="color: var(--fg-subtle);">
-            explain_intent note (agent)
-          </div>
-          <p class="text-[12.5px] mt-0.5 leading-snug" style="color: var(--fg);">
-            "Renamed Save → Submit per #142; added Xcode runtime banner."
-          </p>
-        </div>
-        <span
-          class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-medium border"
-          style="background-color: var(--diff-green-bg); border-color: var(--diff-green-border); color: var(--diff-green);"
-        >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
-          Human runs accept
-        </span>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 2: AGENT MCP LOOP -->
-  <div data-wb-panel="mcp" class="hidden grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x" style="border-color: var(--border);">
-    <div class="lg:col-span-5 divide-y" style="border-color: var(--border);" role="tablist" aria-label="Agent MCP steps">
-      <button type="button" data-mcp-step="0" class="mcp-step-btn w-full text-left px-5 py-4">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-mono text-xs font-semibold" style="color: var(--fg);">01 · capture</span>
-          <span class="text-[11px] font-mono" style="color: var(--fg-subtle);">affectedSince: "main"</span>
-        </div>
-        <p class="text-xs mt-1 leading-relaxed" style="color: var(--fg-muted);">
-          Runs only Maestro flows mapped to changed files over persistent <code class="font-mono">maestro mcp</code>.
-        </p>
-      </button>
-
-      <button type="button" data-mcp-step="1" class="mcp-step-btn w-full text-left px-5 py-4">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-mono text-xs font-semibold" style="color: var(--fg);">02 · diff + audit</span>
-          <span class="text-[11px] font-mono" style="color: var(--diff-red);">1 regression</span>
-        </div>
-        <p class="text-xs mt-1 leading-relaxed" style="color: var(--fg-muted);">
-          Reads text diff first (zero wasted image tokens) and flags layout shifts + small touch targets.
-        </p>
-      </button>
-
-      <button type="button" data-mcp-step="2" class="mcp-step-btn w-full text-left px-5 py-4">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-mono text-xs font-semibold" style="color: var(--fg);">03 · screen → self-fix</span>
-          <span class="text-[11px] font-mono" style="color: var(--diff-amber);">kind: "diff"</span>
-        </div>
-        <p class="text-xs mt-1 leading-relaxed" style="color: var(--fg-muted);">
-          Fetches the diff PNG on demand, fixes the padding bug in code, and re-captures before opening the PR.
-        </p>
-      </button>
-
-      <button type="button" data-mcp-step="3" class="mcp-step-btn w-full text-left px-5 py-4">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-mono text-xs font-semibold" style="color: var(--fg);">04 · explain_intent</span>
-          <span class="text-[11px] font-mono" style="color: var(--diff-green);">no approve tool</span>
-        </div>
-        <p class="text-xs mt-1 leading-relaxed" style="color: var(--fg-muted);">
-          Writes a 1-sentence note for the human reviewer. Agents cannot accept baselines—no reward hacking.
-        </p>
-      </button>
-    </div>
-
-    <div class="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4" style="background-color: var(--bg-subtle); border-color: var(--border);">
-      <div class="code-frame rounded-xl p-4 sm:p-5 font-mono text-[12px] leading-relaxed flex-1">
-        <div class="flex items-center justify-between pb-3 mb-3 border-b" style="border-color: var(--code-border); color: var(--code-muted);">
-          <span id="mcp-trace-title">→ mcp__lookci__capture</span>
-          <span class="text-emerald-400">stdio · local · $0 account</span>
-        </div>
-        <pre id="mcp-trace-body" class="whitespace-pre-wrap overflow-x-auto text-zinc-200 m-0"></pre>
-      </div>
-      <div class="flex items-center justify-between text-[11.5px] font-mono" style="color: var(--fg-subtle);">
-        <span>Works with Claude Code, Codex &amp; Antigravity</span>
-        <a href="/docs/mcp" class="underline hover:text-[var(--fg)]">Full MCP docs →</a>
-      </div>
-    </div>
-  </div>
+  <ul class="wb-readout" aria-label="Review result">
+    <li data-for="diff">
+      <span class="dot" style="background: var(--diff-red);"></span>
+      <span><b><span class="only-light">2.19%</span><span class="only-dark">2.14%</span></b> pixels changed</span>
+    </li>
+    <li data-for="slide">
+      <span class="dot" style="background: var(--diff-red);"></span>
+      <span><b>6 stat cards</b> moved down</span>
+    </li>
+    <li data-for="mask">
+      <span class="dot" style="background: var(--diff-mask);"></span>
+      <span><b>Streak badge</b> masked</span>
+    </li>
+    <li>
+      <span class="dot" style="background: var(--diff-amber);"></span>
+      <span><b>0</b> new a11y issues</span>
+    </li>
+    <li>
+      <span class="dot" style="background: var(--diff-green-dot);"></span>
+      <span><b>ask</b>, <b>trade</b> unchanged</span>
+    </li>
+  </ul>
 </div>
 
 <style>
-  /* Simulated iOS Light & Dark themes inside the iPhone viewport */
-  #phone-stage[data-ios-theme="light"] .phone-screen { background-color: #f4f4f7; color: #09090b; }
-  #phone-stage[data-ios-theme="light"] .phone-layer { background-color: #f4f4f7; color: #09090b; }
-  #phone-stage[data-ios-theme="light"] .phone-nav { background-color: #ffffff; border-color: rgba(9,9,11,0.08); }
-  #phone-stage[data-ios-theme="light"] .phone-card { background-color: #ffffff; border-color: rgba(9,9,11,0.08); }
-  #phone-stage[data-ios-theme="light"] .phone-card > * { border-color: rgba(9,9,11,0.06); }
-  #phone-stage[data-ios-theme="light"] .phone-banner { background-color: #fffbeb; border-color: #fde68a; color: #78350f; }
+  .wb {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 1.75rem;
+  }
+  @media (min-width: 860px) {
+    .wb {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 3.5rem;
+    }
+    .wb-modes { justify-self: end; }
+    .wb-readout { justify-self: start; }
+  }
 
-  #phone-stage[data-ios-theme="dark"] .phone-screen { background-color: #09090b; color: #fafafa; }
-  #phone-stage[data-ios-theme="dark"] .phone-layer { background-color: #09090b; color: #fafafa; }
-  #phone-stage[data-ios-theme="dark"] .phone-nav { background-color: #141417; border-color: rgba(255,255,255,0.09); }
-  #phone-stage[data-ios-theme="dark"] .phone-card { background-color: #18181b; border-color: rgba(255,255,255,0.09); }
-  #phone-stage[data-ios-theme="dark"] .phone-card > * { border-color: rgba(255,255,255,0.07); }
-  #phone-stage[data-ios-theme="dark"] .phone-banner { background-color: rgba(217,119,6,0.16); border-color: rgba(251,191,36,0.3); color: #fde68a; }
-  #phone-stage[data-ios-theme="dark"] .phone-save-pill { background-color: rgba(59,130,246,0.2); color: #93c5fd; }
-
-  .mcp-step-btn {
+  /* Modes: horizontal segmented control on phones, vertical list on desktop */
+  .wb-modes {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 0.75rem;
+    background-color: var(--well);
+    border: 1px solid var(--border);
+  }
+  .wb-mode {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    min-height: 2.125rem;
+    justify-content: center;
+    padding: 0 1rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--fg-muted);
+    text-align: left;
+  }
+  .wb-mode:hover { color: var(--fg); }
+  .wb-mode[aria-selected="true"] {
     background-color: var(--surface);
-    border-color: var(--border);
+    color: var(--fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border);
   }
-  .mcp-step-btn:hover {
-    background-color: var(--bg-subtle);
+  .wb-mode-hint { display: none; font-size: 0.75rem; font-weight: 400; color: var(--fg-subtle); }
+  @media (min-width: 860px) {
+    .wb-modes { flex-direction: column; padding: 4px; width: 13rem; }
+    .wb-mode { padding: 0.625rem 0.875rem; }
+    .wb-mode-hint { display: block; }
   }
-  .mcp-step-btn[data-active="true"] {
-    background-color: var(--surface-subtle);
-    box-shadow: inset 2.5px 0 0 var(--fg);
+
+  .wb-phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.875rem; }
+  .wb-phone { width: min(300px, 76vw); }
+  .wb-screen { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+
+  .wb-layer { position: absolute; inset: 0; }
+  .wb-pr { clip-path: inset(0 0 0 var(--split)); }
+  .wb-diff { opacity: 0; transition: opacity 240ms ease; }
+  .wb-base { transition: filter 240ms ease, opacity 240ms ease; }
+
+  .wb-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--split);
+    width: 2px;
+    margin-left: -1px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 12px rgba(0, 0, 0, 0.18);
+    pointer-events: none;
   }
+  .wb-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2.25rem;
+    height: 2.25rem;
+    transform: translate(-50%, -50%);
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 4px 14px rgba(0, 0, 0, 0.22);
+    background-image:
+      linear-gradient(#111, #111), linear-gradient(#111, #111);
+    background-size: 1.5px 0.75rem, 1.5px 0.75rem;
+    background-position: calc(50% - 3px) 50%, calc(50% + 3px) 50%;
+    background-repeat: no-repeat;
+  }
+  .wb-range {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .wb-range:focus-visible ~ .wb-handle .wb-knob { outline: 2px solid var(--ring); outline-offset: 3px; }
+  [data-mode="slide"] .wb-screen { cursor: ew-resize; }
+
+  .wb-mask {
+    position: absolute;
+    left: 72.6%;
+    top: 7%;
+    width: 14.2%;
+    height: 5.8%;
+    border-radius: 999px;
+    border: 1.5px solid var(--diff-mask);
+    background: repeating-linear-gradient(135deg, var(--diff-mask-bg) 0 4px, transparent 4px 8px), var(--diff-mask-bg);
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 240ms ease, transform 240ms var(--ease-out);
+  }
+
+  /* Mode states */
+  [data-mode="diff"] .wb-pr, [data-mode="mask"] .wb-pr { clip-path: inset(0 0 0 0); }
+  [data-mode="diff"] .wb-pr { opacity: 0; }
+  [data-mode="diff"] .wb-base { filter: grayscale(1); opacity: 0.22; }
+  [data-mode="diff"] .wb-diff { opacity: 1; }
+  [data-mode="mask"] .wb-mask { opacity: 1; transform: none; }
+  [data-mode="diff"] .wb-handle, [data-mode="mask"] .wb-handle { display: none; }
+
+  .wb-caption {
+    display: flex;
+    justify-content: space-between;
+    width: min(300px, 76vw);
+    padding-inline: 0.5rem;
+    font-size: 0.6875rem;
+    color: var(--fg-subtle);
+  }
+  .wb-caption-mid { color: var(--fg-muted); }
+
+  .wb-readout {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+    color: var(--fg-muted);
+    width: min(300px, 76vw);
+  }
+  @media (min-width: 860px) { .wb-readout { width: 13rem; } }
+  .wb-readout li {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.4375rem 0.625rem;
+    border-radius: 0.5rem;
+    transition: background-color 200ms ease;
+  }
+  .wb-readout b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wb[data-mode="slide"] li[data-for="slide"],
+  .wb[data-mode="diff"] li[data-for="diff"],
+  .wb[data-mode="mask"] li[data-for="mask"] { background-color: var(--surface-subtle); }
 </style>
 
-<script is:inline>
-  (() => {
-    const root = document.getElementById("workbench");
-    if (!root) return;
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-wb]")) {
+    const screen = root.querySelector<HTMLElement>(".wb-screen")!;
+    const range = root.querySelector<HTMLInputElement>(".wb-range")!;
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>(".wb-mode")];
+    const setSplit = (pct: number) => {
+      const v = Math.max(0, Math.min(100, pct));
+      root.style.setProperty("--split", `${v}%`);
+      range.value = String(Math.round(v));
+    };
+    const setMode = (mode: string) => {
+      root.dataset.mode = mode;
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === mode)));
+      range.disabled = mode !== "slide";
+    };
 
-    // 1. Top tabs (Diff vs MCP)
-    const tabs = root.querySelectorAll("[data-wb-tab]");
-    const panels = root.querySelectorAll("[data-wb-panel]");
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const target = tab.getAttribute("data-wb-tab");
-        tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
-        panels.forEach((p) => p.classList.toggle("hidden", p.getAttribute("data-wb-panel") !== target));
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => setMode(t.dataset.mode!));
+      t.addEventListener("keydown", (e) => {
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const next = tabs[(i + step + tabs.length) % tabs.length];
+        next.focus();
+        setMode(next.dataset.mode!);
       });
     });
 
-    // 2. Phone Light / @dark preview switch
-    const phoneStage = document.getElementById("phone-stage");
-    const phoneThemeBtns = root.querySelectorAll("[data-phone-theme]");
-    phoneThemeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const t = btn.getAttribute("data-phone-theme") || "light";
-        if (phoneStage) phoneStage.setAttribute("data-ios-theme", t);
-        phoneThemeBtns.forEach((b) => b.setAttribute("data-active", String(b === btn)));
-      });
+    let touched = false;
+    range.addEventListener("input", () => {
+      touched = true;
+      setSplit(Number(range.value));
     });
 
-    // 3. Split scrub + Diff modes
-    const scrubInput = document.getElementById("scrub-input");
-    const scrubReadout = document.getElementById("scrub-readout");
-    const prLayer = document.getElementById("pr-layer");
-    const scrubLine = document.getElementById("scrub-line");
-    const scrubChrome = document.getElementById("scrub-chrome");
-    const pixelOverlay = document.getElementById("pixel-overlay");
-    const maskOverlay = document.getElementById("mask-overlay");
-    const modeBtns = root.querySelectorAll("[data-diff-mode]");
-
-    const setScrub = (pct) => {
-      const n = Number(pct);
-      if (prLayer) prLayer.style.clipPath = `inset(0 0 0 ${n}%)`;
-      if (scrubLine) scrubLine.style.left = `${n}%`;
-      if (scrubReadout) scrubReadout.textContent = `${n}% / ${100 - n}%`;
+    const fromEvent = (e: PointerEvent) => {
+      const r = screen.getBoundingClientRect();
+      setSplit(((e.clientX - r.left) / r.width) * 100);
     };
-    if (scrubInput) scrubInput.addEventListener("input", () => setScrub(scrubInput.value));
-
-    const setMode = (mode) => {
-      modeBtns.forEach((b) => b.setAttribute("data-active", String(b.getAttribute("data-diff-mode") === mode)));
-      const isSplit = mode === "split";
-      if (scrubChrome) scrubChrome.classList.toggle("hidden", !isSplit);
-      if (scrubInput) scrubInput.classList.toggle("hidden", !isSplit);
-      if (pixelOverlay) pixelOverlay.classList.toggle("hidden", mode !== "overlay");
-      if (maskOverlay) maskOverlay.classList.toggle("hidden", mode !== "mask");
-      if (prLayer) {
-        prLayer.style.clipPath = isSplit
-          ? `inset(0 0 0 ${scrubInput ? scrubInput.value : 50}%)`
-          : "inset(0 0 0 0%)";
-      }
-      if (scrubReadout) {
-        scrubReadout.textContent = isSplit
-          ? `${scrubInput ? scrubInput.value : 50}% / ${100 - Number(scrubInput ? scrubInput.value : 50)}%`
-          : mode === "overlay"
-            ? "Red = changed · Violet = masked"
-            : "Pinned status bar + masked IDs";
-      }
-    };
-    modeBtns.forEach((b) => b.addEventListener("click", () => setMode(b.getAttribute("data-diff-mode"))));
-    setMode("split");
-
-    // 4. Semantic line -> phone bounding box highlight
-    const focusBtns = root.querySelectorAll("[data-diff-focus]");
-    const focusBoxes = root.querySelectorAll("[data-focus-box]");
-    let pinnedKey = null;
-    const showBox = (key) => {
-      focusBoxes.forEach((box) => {
-        const match = box.getAttribute("data-focus-box") === key;
-        box.classList.toggle("opacity-100", match);
-        box.classList.toggle("opacity-0", !match);
-      });
-    };
-    focusBtns.forEach((btn) => {
-      const key = btn.getAttribute("data-diff-focus");
-      btn.addEventListener("mouseenter", () => { if (!pinnedKey) showBox(key); });
-      btn.addEventListener("mouseleave", () => { if (!pinnedKey) showBox(null); });
-      btn.addEventListener("click", () => {
-        pinnedKey = pinnedKey === key ? null : key;
-        showBox(pinnedKey);
-        if (pinnedKey && scrubInput) {
-          const pct = pinnedKey === "removed" ? 86 : 14;
-          scrubInput.value = String(pct);
-          setMode("split");
-          setScrub(pct);
-        }
-      });
+    screen.addEventListener("pointerdown", (e) => {
+      if (root.dataset.mode !== "slide") return;
+      touched = true;
+      screen.setPointerCapture(e.pointerId);
+      fromEvent(e);
+      range.focus({ preventScroll: true });
+    });
+    screen.addEventListener("pointermove", (e) => {
+      if (screen.hasPointerCapture(e.pointerId)) fromEvent(e);
     });
 
-    // 5. MCP Loop Steps
-    const MCP_TRACES = [
-      {
-        title: "→ mcp__lookci__capture",
-        body: `// Tool input
-{ "affectedSince": "main" }
-
-// Tool result (35.2 s · persistent maestro mcp)
-run 2026-12-07T07-50-46Z: captured 3 screen(s): settings, profile, billing
-Next: call \`diff\`.`,
-      },
-      {
-        title: "→ mcp__lookci__diff  +  mcp__lookci__audit",
-        body: `// diff()
-settings  CHANGED  pixels 3.20%  (2 semantic)
-  ~ button "Save" → "Submit"  [id save]
-  - text "Last synced 2m ago"
-  ↕ 6 elements shifted (0, +44)
-profile   unchanged
-billing   unchanged
-
-// audit()
-settings
-  small-target  textfield  [id search-field]  740×22 pt`,
-      },
-      {
-        title: "→ mcp__lookci__screen  →  fix & re-capture",
-        body: `// Agent fetches diff PNG on demand
-{ "screen": "settings", "kind": "diff" }
-→ image/png (1170×2532, masked dynamic IDs ignored)
-
-// Agent bumps SearchField height to 44 pt and re-runs capture()
-// audit() → settings  ok`,
-      },
-      {
-        title: "→ mcp__lookci__explain_intent  (no approve tool)",
-        body: `// Tool input
-{
-  "screen": "settings",
-  "note": "Renamed Save → Submit per #142; added Xcode runtime banner."
-}
-
-// Tool result
-Noted for "settings" in run 2026-12-07T07-50-46Z.
-A human reviews and accepts with \`lookci accept\`.`,
-      },
-    ];
-    const stepBtns = root.querySelectorAll("[data-mcp-step]");
-    const traceTitle = document.getElementById("mcp-trace-title");
-    const traceBody = document.getElementById("mcp-trace-body");
-    const setStep = (idx) => {
-      stepBtns.forEach((b) => b.setAttribute("data-active", String(Number(b.getAttribute("data-mcp-step")) === idx)));
-      const t = MCP_TRACES[idx];
-      if (traceTitle && t) traceTitle.textContent = t.title;
-      if (traceBody && t) traceBody.textContent = t.body;
-    };
-    stepBtns.forEach((b) => b.addEventListener("click", () => setStep(Number(b.getAttribute("data-mcp-step")))));
-    setStep(0);
-  })();
+    // One gentle sweep so visitors see the phone is scrubbable.
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      let start = 0;
+      const sweep = (now: number) => {
+        if (touched) return;
+        start ||= now;
+        const t = Math.min(1, (now - start) / 1600);
+        const ease = 1 - Math.pow(1 - t, 3);
+        setSplit(50 + Math.sin(ease * Math.PI * 2) * 22);
+        if (t < 1 && root.dataset.mode === "slide") requestAnimationFrame(sweep);
+      };
+      setTimeout(() => requestAnimationFrame(sweep), 700);
+    }
+  }
 </script>
