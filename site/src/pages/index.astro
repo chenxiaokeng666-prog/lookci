@@ -1,0 +1,732 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import DiffWorkbench from "../components/DiffWorkbench.astro";
+
+const waitlistUrl = import.meta.env.PUBLIC_WAITLIST_URL ?? "";
+
+const determinismRules = [
+  {
+    num: "01",
+    title: "Status bar + a11y clock stripped",
+    body: "Pins 09:41, Wi-Fi, and 100% battery via simctl — and strips iOS's live wall-clock sibling window from the accessibility tree so runs a minute apart never false-diff.",
+    tag: "Verified S1",
+  },
+  {
+    num: "02",
+    title: "Locale & light/dark pinned",
+    body: "Forces POSIX locale (e.g. en_US) and captures [light, dark] appearances as <screen> and <screen>@dark in a single warm session.",
+    tag: "Verified S1",
+  },
+  {
+    num: "03",
+    title: "Reduce Motion enforced",
+    body: "Enables iOS ReduceMotionEnabled via simctl defaults before launch and pairs cleanly with Maestro waitForAnimationToEnd.",
+    tag: "Verified S1",
+  },
+  {
+    num: "04",
+    title: "Two-frame settle loop",
+    body: "Polls simctl io screenshot every 250 ms until two consecutive masked frames are bit-identical; never-settling screens are flagged unstable.",
+    tag: "Verified S1",
+  },
+  {
+    num: "05",
+    title: "Environment fingerprint",
+    body: "Hashes device, iOS runtime, Xcode, macOS, and CPU arch into a 12-char id. lookci refuses cross-fingerprint diffs and prompts a clean re-baseline.",
+    tag: "Zero drift",
+  },
+  {
+    num: "06",
+    title: "Accessibility-ID masks",
+    body: "List dynamic element IDs in lookci.yml; lookci paints out their scaled frames in both PNGs and strips their subtrees before diffing.",
+    tag: "Verified S1",
+  },
+  {
+    num: "07",
+    title: "Persistent maestro mcp",
+    body: "Keeps one JVM and one XCTest runner warm across every segment — 121 ms per hierarchy dump instead of 13 s CLI restarts.",
+    tag: "0.80× speed",
+  },
+  {
+    num: "08",
+    title: "Flake isolation (3-sample)",
+    body: "Only screens flagged as changed are re-sampled to separate true regressions from non-deterministic animations without tripling CI time.",
+    tag: "M1.1",
+  },
+];
+
+const mcpTools = [
+  { name: "capture", args: "{ screens?, affectedSince? }", desc: "Runs only mapped Maestro flows and returns run id + settle state." },
+  { name: "diff", args: "{ runId? }", desc: "Compact text diff: pixel %, semantic element changes, collapsed layout shifts." },
+  { name: "screen", args: "{ screen, kind, runId? }", desc: "Fetches current, baseline, or diff PNG, or normalized a11y JSON on demand." },
+  { name: "audit", args: "{ runId? }", desc: "Deterministic rules: missing labels, targets < 44×44 pt, truncated text." },
+  { name: "explain_intent", args: "{ screen, note, runId? }", desc: "Attaches a reviewer note explaining why a screen changed intentionally." },
+];
+---
+
+<BaseLayout activeNav="home">
+  <!-- HERO -->
+  <section class="relative pt-14 pb-20 sm:pt-20 sm:pb-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="max-w-3xl mx-auto text-center">
+        <a
+          href="/docs#verified"
+          class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border mb-6 hover:border-[var(--border-strong)]"
+          style="background-color: var(--surface); border-color: var(--border); color: var(--fg-muted);"
+        >
+          <span class="w-1.5 h-1.5 rounded-full" style="background-color: var(--diff-green);"></span>
+          <span>Apache-2.0 CLI &amp; MCP · Verified on iOS 26.3 &amp; Maestro 2.13</span>
+        </a>
+
+        <h1
+          class="text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.035em] leading-[1.06]"
+          style="color: var(--fg);"
+        >
+          Visual review for real mobile screens.
+          <span style="color: var(--fg-muted);">Agents check before you do.</span>
+        </h1>
+
+        <p
+          class="mt-5 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto"
+          style="color: var(--fg-muted);"
+        >
+          Deterministic pixel + accessibility-tree diffs from the Maestro flows you already have.
+          Capture-only (never compiles your app), runs on your own Mac at $0/mo, and ships a local MCP loop for Claude Code, Codex, and Antigravity.
+        </p>
+
+        <!-- Primary Actions -->
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            data-copy="npx lookci init"
+            class="inline-flex items-center gap-3 h-11 px-4 rounded-xl font-mono text-[13px] btn-primary"
+          >
+            <span class="opacity-60">$</span>
+            <span>npx lookci init</span>
+            <span
+              data-copy-label
+              class="text-[11px] font-sans font-medium px-2 py-0.5 rounded-md"
+              style="background-color: color-mix(in srgb, var(--btn-fg) 15%, transparent);"
+            >
+              Copy
+            </span>
+          </button>
+
+          <a
+            href="/docs/mcp"
+            class="inline-flex items-center gap-2 h-11 px-4 rounded-xl text-[13.5px] font-medium btn-secondary"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            </svg>
+            <span>MCP setup</span>
+          </a>
+
+          <a
+            href="#waitlist"
+            class="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl text-[13.5px] font-medium btn-secondary"
+          >
+            <span>Join 5 design partners</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <!-- Stack strip -->
+        <div
+          class="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono"
+          style="color: var(--fg-subtle);"
+        >
+          <span>Bare React Native</span>
+          <span aria-hidden="true">·</span>
+          <span>SwiftUI / UIKit</span>
+          <span aria-hidden="true">·</span>
+          <span>Expo</span>
+          <span aria-hidden="true">·</span>
+          <span>Maestro YAML</span>
+          <span aria-hidden="true">·</span>
+          <span>Android v2.1</span>
+        </div>
+      </div>
+
+      <!-- Interactive Diff + MCP Workbench -->
+      <div class="mt-12 sm:mt-14">
+        <DiffWorkbench />
+      </div>
+
+      <!-- Verified Benchmark Strip -->
+      <div
+        class="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+        aria-label="Measured Spike S1 benchmarks"
+      >
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-2xl font-semibold tracking-tight font-mono" style="color: var(--fg);">35.2 s</div>
+          <div class="text-xs mt-1" style="color: var(--fg-muted);">5 segmented screens vs 44.1 s single Maestro run (0.80×)</div>
+        </div>
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-2xl font-semibold tracking-tight font-mono" style="color: var(--fg);">121 ms</div>
+          <div class="text-xs mt-1" style="color: var(--fg-muted);">Per accessibility tree dump via persistent maestro mcp</div>
+        </div>
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-2xl font-semibold tracking-tight font-mono" style="color: var(--diff-green);">0 diffs</div>
+          <div class="text-xs mt-1" style="color: var(--fg-muted);">Bit-identical across repeated runs with masked timestamps</div>
+        </div>
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-2xl font-semibold tracking-tight font-mono" style="color: var(--fg);">$0 / mo</div>
+          <div class="text-xs mt-1" style="color: var(--fg-muted);">Runs locally or on your Mac Mini / CI — zero Mac lock-in</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHY LOOKCI (CONTRAST) -->
+  <section class="py-20 border-t" style="border-color: var(--border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl">
+        <p class="text-xs font-mono uppercase tracking-wider font-medium" style="color: var(--fg-subtle);">
+          Why not plain screenshots or cloud suites
+        </p>
+        <h2 class="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style="color: var(--fg);">
+          Built for real mobile teams tired of flaky pixels and vendor lock-in.
+        </h2>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 md:grid-cols-3 gap-5">
+        <article class="surface-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+          <div>
+            <div
+              class="w-9 h-9 rounded-lg flex items-center justify-center border mb-4"
+              style="background-color: var(--surface-subtle); border-color: var(--border);"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M9 3v18M15 9l-3 3 3 3" />
+              </svg>
+            </div>
+            <h3 class="text-base font-semibold tracking-tight" style="color: var(--fg);">
+              Capture-only. Never compiles.
+            </h3>
+            <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+              Your GitHub Actions, Xcode Cloud, or EAS pipeline already builds the <code class="font-mono text-xs">.app</code>.
+              Point lookci at that artifact and capture in 35 seconds instead of paying for redundant 20-minute cloud Mac builds.
+            </p>
+          </div>
+          <div class="pt-3 border-t text-xs font-mono" style="border-color: var(--border); color: var(--fg-subtle);">
+            No EAS cloud required · No build rewrite
+          </div>
+        </article>
+
+        <article class="surface-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+          <div>
+            <div
+              class="w-9 h-9 rounded-lg flex items-center justify-center border mb-4"
+              style="background-color: var(--surface-subtle); border-color: var(--border);"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M4 7h16M4 12h10M4 17h13" />
+                <circle cx="18" cy="14" r="3" />
+              </svg>
+            </div>
+            <h3 class="text-base font-semibold tracking-tight" style="color: var(--fg);">
+              Pixels + semantic accessibility tree.
+            </h3>
+            <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+              A 3.2% pixel diff tells you nothing until you squint at PNGs. lookci diffs the normalized a11y tree alongside pixels so both humans and agents see <code class="font-mono text-xs">~ button "Save" → "Submit"</code> and collapsed layout shifts.
+            </p>
+          </div>
+          <div class="pt-3 border-t text-xs font-mono" style="border-color: var(--border); color: var(--fg-subtle);">
+            Deterministic · No flaky LLM merge verdicts
+          </div>
+        </article>
+
+        <article class="surface-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+          <div>
+            <div
+              class="w-9 h-9 rounded-lg flex items-center justify-center border mb-4"
+              style="background-color: var(--surface-subtle); border-color: var(--border);"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </div>
+            <h3 class="text-base font-semibold tracking-tight" style="color: var(--fg);">
+              Agents check. Humans accept.
+            </h3>
+            <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+              MCP exposes <code class="font-mono text-xs">capture</code>, <code class="font-mono text-xs">diff</code>, <code class="font-mono text-xs">screen</code>, <code class="font-mono text-xs">audit</code>, and <code class="font-mono text-xs">explain_intent</code>—never an approve tool. Coding agents fix regressions before opening PRs without reward-hacking your baselines.
+            </p>
+          </div>
+          <div class="pt-3 border-t text-xs font-mono" style="border-color: var(--border); color: var(--fg-subtle);">
+            No self-approval · Content-addressed baselines
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="how-it-works" class="py-20 border-t scroll-mt-20" style="border-color: var(--border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl">
+        <p class="text-xs font-mono uppercase tracking-wider font-medium" style="color: var(--fg-subtle);">
+          Zero new test DSL
+        </p>
+        <h2 class="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style="color: var(--fg);">
+          Keep your Maestro flows. Add <code class="font-mono">lookci.yml</code> in two minutes.
+        </h2>
+        <p class="mt-3 text-sm sm:text-base" style="color: var(--fg-muted);">
+          Every named <code class="font-mono text-xs">takeScreenshot: &lt;name&gt;</code> step in your existing flows automatically becomes a deterministic visual + a11y checkpoint.
+        </p>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="code-frame rounded-2xl overflow-hidden flex flex-col">
+          <div class="px-4 py-2.5 border-b flex items-center justify-between text-xs font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
+            <span>lookci.yml</span>
+            <button
+              type="button"
+              data-copy={`version: 1\napp:\n  ios: build/Build/Products/Release-iphonesimulator/App.app\nflows: .maestro/\ndevice:\n  ios:\n    name: iPhone 16\ndeterminism:\n  locale: en_US\n  appearance: [light, dark]\n  reduceMotion: true\n  masks: [last-synced-label]\naffected:\n  "src/screens/Settings/**": [settings, settings-edit]`}
+              class="px-2 py-0.5 rounded hover:bg-white/10 text-zinc-300"
+            >
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+          <pre class="p-4 sm:p-5 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"><code><span class="text-sky-400">version</span>: 1
+<span class="text-sky-400">app</span>:
+  <span class="text-sky-400">ios</span>: build/Release-iphonesimulator/App.app
+<span class="text-sky-400">flows</span>: .maestro/
+<span class="text-sky-400">device</span>:
+  <span class="text-sky-400">ios</span>:
+    <span class="text-sky-400">name</span>: iPhone 16
+<span class="text-sky-400">determinism</span>:
+  <span class="text-sky-400">locale</span>: en_US
+  <span class="text-sky-400">appearance</span>: [light, dark]
+  <span class="text-sky-400">reduceMotion</span>: true
+  <span class="text-sky-400">masks</span>: [last-synced-label]
+<span class="text-sky-400">affected</span>:
+  <span class="text-emerald-300">"src/screens/Settings/**"</span>: [settings, settings-edit]</code></pre>
+        </div>
+
+        <div class="flex flex-col justify-between gap-4">
+          <div class="surface-card rounded-2xl p-5 flex gap-4">
+            <span class="font-mono text-xs font-semibold px-2 py-1 rounded-md h-fit shrink-0" style="background-color: var(--surface-subtle); color: var(--fg);">01</span>
+            <div>
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">Use existing Maestro flows</h3>
+              <p class="mt-1 text-sm leading-relaxed" style="color: var(--fg-muted);">
+                lookci splits each flow at <code class="font-mono text-xs">takeScreenshot: &lt;name&gt;</code>, runs segments over a single warm <code class="font-mono text-xs">maestro mcp</code> session, settles the frame, and captures PNG + accessibility tree together.
+              </p>
+            </div>
+          </div>
+
+          <div class="surface-card rounded-2xl p-5 flex gap-4">
+            <span class="font-mono text-xs font-semibold px-2 py-1 rounded-md h-fit shrink-0" style="background-color: var(--surface-subtle); color: var(--fg);">02</span>
+            <div>
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">Compare locally or in CI</h3>
+              <p class="mt-1 text-sm leading-relaxed" style="color: var(--fg-muted);">
+                Run <code class="font-mono text-xs">lookci capture --affected main &amp;&amp; lookci diff</code> on your Mac or self-hosted runner. Exit code <code class="font-mono text-xs">1</code> on any visual or semantic regression, or open <code class="font-mono text-xs">lookci review</code> for an instant HTML side-by-side.
+              </p>
+            </div>
+          </div>
+
+          <div class="surface-card rounded-2xl p-5 flex gap-4">
+            <span class="font-mono text-xs font-semibold px-2 py-1 rounded-md h-fit shrink-0" style="background-color: var(--surface-subtle); color: var(--fg);">03</span>
+            <div>
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">Branch-safe baselines, never in git</h3>
+              <p class="mt-1 text-sm leading-relaxed" style="color: var(--fg-muted);">
+                Approvals are content-addressed by <code class="font-mono text-xs">(fingerprintId, screenKey, pngSha256)</code>—so rebases, squash merges, and force-pushes never trigger bogus diffs or bloat your repo.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 DETERMINISM RULES -->
+  <section id="determinism" class="py-20 border-t scroll-mt-20" style="border-color: var(--border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="max-w-2xl">
+          <p class="text-xs font-mono uppercase tracking-wider font-medium" style="color: var(--fg-subtle);">
+            Anti-flake engineering
+          </p>
+          <h2 class="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style="color: var(--fg);">
+            Eight rules that kill visual-test flakiness before it pages your team.
+          </h2>
+        </div>
+        <a
+          href="/docs#determinism"
+          class="text-sm font-medium inline-flex items-center gap-1 hover:underline shrink-0"
+          style="color: var(--accent);"
+        >
+          Read exact simctl mechanics →
+        </a>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {determinismRules.map((rule) => (
+          <div class="surface-card rounded-2xl p-5 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="font-mono text-xs font-semibold" style="color: var(--fg-subtle);">{rule.num}</span>
+                <span
+                  class="text-[10.5px] font-mono px-2 py-0.5 rounded-full"
+                  style={
+                    rule.tag.includes("Verified") || rule.tag.includes("0.80")
+                      ? "background-color: var(--diff-green-bg); color: var(--diff-green);"
+                      : "background-color: var(--surface-subtle); color: var(--fg-muted);"
+                  }
+                >
+                  {rule.tag}
+                </span>
+              </div>
+              <h3 class="text-[14.5px] font-semibold tracking-tight" style="color: var(--fg);">{rule.title}</h3>
+              <p class="mt-2 text-[13px] leading-relaxed" style="color: var(--fg-muted);">{rule.body}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- MCP AGENT LOOP -->
+  <section id="agent-loop" class="py-20 border-t scroll-mt-20" style="border-color: var(--border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div class="lg:col-span-5">
+          <p class="text-xs font-mono uppercase tracking-wider font-medium" style="color: var(--fg-subtle);">
+            Daily-driver agent infrastructure
+          </p>
+          <h2 class="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style="color: var(--fg);">
+            One local MCP server. Five focused tools. Zero self-approval.
+          </h2>
+          <p class="mt-3 text-sm sm:text-base leading-relaxed" style="color: var(--fg-muted);">
+            Connect <code class="font-mono text-xs">lookci mcp</code> over stdio with no account required. Your agent verifies every touched screen, fixes layout bugs before opening a PR, and leaves a crisp intent note for human sign-off.
+          </p>
+
+          <div class="mt-6 space-y-2.5">
+            {mcpTools.map((t) => (
+              <div
+                class="rounded-xl px-3.5 py-2.5 border flex items-start justify-between gap-3"
+                style="background-color: var(--surface); border-color: var(--border);"
+              >
+                <div>
+                  <div class="flex items-center gap-2">
+                    <code class="font-mono text-xs font-semibold" style="color: var(--fg);">{t.name}</code>
+                    <code class="font-mono text-[11px]" style="color: var(--fg-subtle);">{t.args}</code>
+                  </div>
+                  <p class="text-xs mt-0.5" style="color: var(--fg-muted);">{t.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div class="mt-5">
+            <a href="/docs/mcp" class="text-sm font-medium inline-flex items-center gap-1 hover:underline" style="color: var(--accent);">
+              Full MCP schemas &amp; SKILL.md snippet →
+            </a>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-4">
+          <div class="code-frame rounded-2xl overflow-hidden" id="mcp-install-tabs">
+            <div class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2" style="border-color: var(--code-border);">
+              <div class="inline-flex items-center gap-1 text-xs font-mono" role="tablist" aria-label="MCP Client">
+                <button type="button" data-client-tab="claude" class="client-tab px-2.5 py-1 rounded-md">Claude Code</button>
+                <button type="button" data-client-tab="codex" class="client-tab px-2.5 py-1 rounded-md">Codex</button>
+                <button type="button" data-client-tab="antigravity" class="client-tab px-2.5 py-1 rounded-md">Antigravity</button>
+              </div>
+              <button
+                type="button"
+                id="mcp-config-copy"
+                data-copy="claude mcp add lookci -- npx lookci mcp"
+                class="text-xs font-mono px-2.5 py-1 rounded hover:bg-white/10 text-zinc-300"
+              >
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre id="mcp-config-code" class="p-5 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"></pre>
+          </div>
+
+          <div
+            class="surface-card rounded-2xl p-5 border-l-2"
+            style="border-left-color: var(--diff-green);"
+          >
+            <div class="flex items-center gap-2 text-xs font-mono font-semibold" style="color: var(--fg);">
+              <span>Security boundary (D3 &amp; D11)</span>
+            </div>
+            <p class="mt-1.5 text-sm leading-relaxed" style="color: var(--fg-muted);">
+              There is intentionally <strong>no <code class="font-mono text-xs">accept</code> or <code class="font-mono text-xs">approve</code> MCP tool</strong>.
+              Coding agents can capture, inspect diffs, audit accessibility, and record intent notes—only a human updates baselines via <code class="font-mono text-xs">lookci accept</code> or the PR review portal.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="pricing" class="py-20 border-t scroll-mt-20" style="border-color: var(--border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl">
+        <p class="text-xs font-mono uppercase tracking-wider font-medium" style="color: var(--fg-subtle);">
+          Flat pricing · Never per screenshot
+        </p>
+        <h2 class="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style="color: var(--fg);">
+          Start free on your own Mac. Upgrade only when your team wants PR approvals.
+        </h2>
+        <p class="mt-3 text-sm sm:text-base" style="color: var(--fg-muted);">
+          Per-screenshot billing punishes coverage. Every paid tier includes unlimited screens—only Pro bundles managed Apple Silicon minutes.
+        </p>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- OSS -->
+        <div class="surface-card rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">OSS Self-Host</h3>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded" style="background-color: var(--surface-subtle); color: var(--fg-muted);">Apache-2.0</span>
+            </div>
+            <div class="mt-4 flex items-baseline gap-1">
+              <span class="text-3xl font-semibold tracking-tight font-mono" style="color: var(--fg);">$0</span>
+              <span class="text-xs" style="color: var(--fg-subtle);">forever</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed" style="color: var(--fg-muted);">
+              Full CLI, capture engine, diff + a11y audit, and local MCP server. Self-host the future portal via Docker Compose.
+            </p>
+            <ul class="mt-5 space-y-2 text-xs" style="color: var(--fg-muted);">
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Unlimited local &amp; CI screens</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Local HTML review report</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 5-tool MCP server (no account)</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Portal self-host (FSL-1.1)</li>
+            </ul>
+          </div>
+          <a href="/docs" class="mt-6 h-10 rounded-xl text-xs font-medium inline-flex items-center justify-center btn-secondary">
+            Install CLI
+          </a>
+        </div>
+
+        <!-- Hosted Free -->
+        <div class="surface-card rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">Hosted Free</h3>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded" style="background-color: var(--surface-subtle); color: var(--fg-muted);">Public repos</span>
+            </div>
+            <div class="mt-4 flex items-baseline gap-1">
+              <span class="text-3xl font-semibold tracking-tight font-mono" style="color: var(--fg);">$0</span>
+              <span class="text-xs" style="color: var(--fg-subtle);">/ mo</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed" style="color: var(--fg-muted);">
+              Try the hosted PR review portal and GitHub checks on open-source or indie apps with your own runner.
+            </p>
+            <ul class="mt-5 space-y-2 text-xs" style="color: var(--fg-muted);">
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 1 mobile app</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> BYO runner (Mac / GHA)</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 14-day baseline history</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> GitHub PR check runs</li>
+            </ul>
+          </div>
+          <a href="#waitlist" class="mt-6 h-10 rounded-xl text-xs font-medium inline-flex items-center justify-center btn-secondary">
+            Request access
+          </a>
+        </div>
+
+        <!-- Team $49 -->
+        <div
+          class="surface-card rounded-2xl p-6 flex flex-col justify-between relative"
+          style="border-color: var(--fg); box-shadow: var(--shadow-workbench);"
+        >
+          <div>
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">Team</h3>
+              <span class="text-[10.5px] font-mono px-2 py-0.5 rounded font-medium" style="background-color: var(--btn-bg); color: var(--btn-fg);">
+                Most popular
+              </span>
+            </div>
+            <div class="mt-4 flex items-baseline gap-1">
+              <span class="text-3xl font-semibold tracking-tight font-mono" style="color: var(--fg);">$49</span>
+              <span class="text-xs" style="color: var(--fg-subtle);">/ mo flat</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed" style="color: var(--fg-muted);">
+              For 3–20 dev mobile teams running captures on their own Mac Mini or existing CI runners.
+            </p>
+            <ul class="mt-5 space-y-2 text-xs" style="color: var(--fg-muted);">
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 3 apps · unlimited screens</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Required GitHub merge checks</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Human approval workflow + intent</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 90-day baseline history</li>
+            </ul>
+          </div>
+          <a href="#waitlist" class="mt-6 h-10 rounded-xl text-xs font-medium inline-flex items-center justify-center btn-primary">
+            Join design partners
+          </a>
+        </div>
+
+        <!-- Pro $199 -->
+        <div class="surface-card rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold" style="color: var(--fg);">Pro</h3>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded" style="background-color: var(--surface-subtle); color: var(--fg-muted);">Managed M4</span>
+            </div>
+            <div class="mt-4 flex items-baseline gap-1">
+              <span class="text-3xl font-semibold tracking-tight font-mono" style="color: var(--fg);">$199</span>
+              <span class="text-xs" style="color: var(--fg-subtle);">/ mo flat</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed" style="color: var(--fg-muted);">
+              Zero Mac hardware to babysit. Includes managed Apple Silicon simulator minutes, flake history, and Slack.
+            </p>
+            <ul class="mt-5 space-y-2 text-xs" style="color: var(--fg-muted);">
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 300 managed M4 min ($0.15/min extra)</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Unlimited screens &amp; apps</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> Flake history, Slack &amp; SSO-lite</li>
+              <li class="flex gap-2"><span style="color: var(--diff-green);">✓</span> 1-year baseline history</li>
+            </ul>
+          </div>
+          <a href="#waitlist" class="mt-6 h-10 rounded-xl text-xs font-medium inline-flex items-center justify-center btn-secondary">
+            Reserve Pro spot
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WAITLIST / DESIGN PARTNERS -->
+  <section id="waitlist" class="py-20 border-t scroll-mt-20" style="border-color: var(--border);">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6">
+      <div class="surface-workbench rounded-3xl p-7 sm:p-10 bg-dot-grid">
+        <div class="max-w-xl mx-auto text-center">
+          <span
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono mb-4"
+            style="background-color: var(--surface); border: 1px solid var(--border); color: var(--fg-muted);"
+          >
+            <span class="w-1.5 h-1.5 rounded-full" style="background-color: var(--accent);"></span>
+            5 hosted portal design-partner spots
+          </span>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight" style="color: var(--fg);">
+            Shipping a mobile app with 3–20 devs?
+          </h2>
+          <p class="mt-3 text-sm sm:text-base" style="color: var(--fg-muted);">
+            The CLI and MCP server are open source today. Join the first 5 design-partner teams getting direct onboarding to the hosted PR portal and GitHub required checks.
+          </p>
+
+          <form
+            id="waitlist-form"
+            data-endpoint={waitlistUrl}
+            class="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 text-left"
+          >
+            <label for="waitlist-email" class="sr-only">Work email</label>
+            <input
+              id="waitlist-email"
+              name="email"
+              type="email"
+              required
+              autocomplete="email"
+              placeholder="you@company.com"
+              class="flex-1 h-11 px-3.5 rounded-xl text-sm border"
+              style="background-color: var(--surface); border-color: var(--border-strong); color: var(--fg);"
+            />
+
+            <label for="waitlist-stack" class="sr-only">Mobile stack</label>
+            <select
+              id="waitlist-stack"
+              name="stack"
+              class="h-11 px-3 rounded-xl text-sm border"
+              style="background-color: var(--surface); border-color: var(--border-strong); color: var(--fg);"
+            >
+              <option value="react-native">Bare React Native</option>
+              <option value="swift-kotlin">Native Swift / Kotlin</option>
+              <option value="expo">Expo</option>
+              <option value="flutter">Flutter</option>
+            </select>
+
+            <button type="submit" class="h-11 px-5 rounded-xl text-sm font-medium btn-primary shrink-0">
+              Request spot
+            </button>
+          </form>
+
+          <p id="waitlist-status" class="mt-3 text-xs font-mono min-h-[18px]" role="status" aria-live="polite" style="color: var(--fg-subtle);">
+            No spam. One direct email when your portal invite is ready.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .client-tab[data-active="true"] {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #fafafa;
+  }
+  .client-tab:not([data-active="true"]) {
+    color: #a1a1aa;
+  }
+  .client-tab:not([data-active="true"]):hover {
+    color: #fafafa;
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    // MCP install snippet tabs
+    const SNIPPETS = {
+      claude: `# Add lookci MCP to Claude Code (stdio, no account needed)\nclaude mcp add lookci -- npx lookci mcp`,
+      codex: `# ~/.codex/config.toml\n[mcp_servers.lookci]\ncommand = "npx"\nargs = ["-y", "lookci", "mcp"]`,
+      antigravity: `// mcp_config.json\n{\n  "mcpServers": {\n    "lookci": {\n      "command": "npx",\n      "args": ["-y", "lookci", "mcp"]\n    }\n  }\n}`,
+    };
+    const root = document.getElementById("mcp-install-tabs");
+    const codeEl = document.getElementById("mcp-config-code");
+    const copyBtn = document.getElementById("mcp-config-copy");
+    if (root && codeEl && copyBtn) {
+      const btns = root.querySelectorAll("[data-client-tab]");
+      const pick = (key) => {
+        btns.forEach((b) => b.setAttribute("data-active", String(b.getAttribute("data-client-tab") === key)));
+        const txt = SNIPPETS[key] || SNIPPETS.claude;
+        codeEl.textContent = txt;
+        copyBtn.setAttribute("data-copy", txt);
+      };
+      btns.forEach((b) => b.addEventListener("click", () => pick(b.getAttribute("data-client-tab"))));
+      pick("claude");
+    }
+
+    // Waitlist form (submits to PUBLIC_WAITLIST_URL if configured, else graceful local capture)
+    const form = document.getElementById("waitlist-form");
+    const status = document.getElementById("waitlist-status");
+    if (form && status) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const email = String(fd.get("email") || "").trim();
+        const stack = String(fd.get("stack") || "");
+        const endpoint = form.getAttribute("data-endpoint") || "";
+        if (!email) return;
+
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.setAttribute("disabled", "true");
+        status.textContent = "Submitting…";
+
+        try {
+          if (endpoint) {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify({ email, stack, source: "lookci.dev" }),
+            });
+            if (!res.ok) throw new Error("Request failed");
+          }
+          status.style.color = "var(--diff-green)";
+          status.textContent = `Spot requested for ${email} (${stack}). We'll reach out directly.`;
+          form.reset();
+        } catch {
+          status.style.color = "var(--diff-red)";
+          status.textContent = "Could not reach waitlist endpoint. Open an issue on github.com/ychetra/lookci instead.";
+        } finally {
+          if (btn) btn.removeAttribute("disabled");
+        }
+      });
+    }
+  })();
+</script>

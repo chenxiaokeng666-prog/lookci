@@ -1,0 +1,702 @@
+---
+// Interactive Hero Workbench: Drag-to-scrub Baseline vs PR mobile screen diff
+// synced with semantic a11y diff lines + switchable Agent MCP Loop walkthrough.
+---
+
+<div class="surface-workbench rounded-2xl overflow-hidden" id="workbench">
+  <!-- Top Window Bar -->
+  <div
+    class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-3"
+    style="border-color: var(--border); background-color: var(--surface-subtle);"
+  >
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="flex items-center gap-1.5" aria-hidden="true">
+        <span class="w-2.5 h-2.5 rounded-full" style="background-color: var(--border-strong);"></span>
+        <span class="w-2.5 h-2.5 rounded-full" style="background-color: var(--border-strong);"></span>
+        <span class="w-2.5 h-2.5 rounded-full" style="background-color: var(--border-strong);"></span>
+      </div>
+      <span class="text-xs font-mono truncate" style="color: var(--fg-muted);">
+        pr/142 · fp:<span style="color: var(--fg);">43e8f32b2090</span> · iPhone 16 · iOS 26.3
+      </span>
+    </div>
+
+    <div
+      class="inline-flex p-0.5 rounded-lg border text-xs font-medium"
+      style="background-color: var(--surface); border-color: var(--border);"
+      role="tablist"
+      aria-label="Workbench view"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected="true"
+        data-wb-tab="diff"
+        class="wb-tab px-3 py-1.5 rounded-md font-medium"
+      >
+        Visual + Semantic Diff
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected="false"
+        data-wb-tab="mcp"
+        class="wb-tab px-3 py-1.5 rounded-md font-medium"
+      >
+        Agent MCP Loop
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: VISUAL + SEMANTIC DIFF -->
+  <div data-wb-panel="diff" class="grid grid-cols-1 lg:grid-cols-12">
+    <!-- Left: Interactive iPhone Diff Viewport -->
+    <div
+      class="lg:col-span-6 p-5 sm:p-6 border-b lg:border-b-0 lg:border-r bg-dot-grid flex flex-col items-center justify-between gap-4"
+      style="border-color: var(--border);"
+    >
+      <!-- Mode Controls -->
+      <div class="w-full flex flex-wrap items-center justify-between gap-2">
+        <div
+          class="inline-flex p-0.5 rounded-lg border text-[12px] font-medium"
+          style="background-color: var(--surface); border-color: var(--border);"
+          role="group"
+          aria-label="Diff view mode"
+        >
+          <button type="button" data-diff-mode="split" class="diff-mode-btn px-2.5 py-1 rounded-md">
+            Split scrub
+          </button>
+          <button type="button" data-diff-mode="overlay" class="diff-mode-btn px-2.5 py-1 rounded-md">
+            Pixel diff
+          </button>
+          <button type="button" data-diff-mode="mask" class="diff-mode-btn px-2.5 py-1 rounded-md">
+            A11y mask
+          </button>
+        </div>
+
+        <span
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium"
+          style="background-color: var(--diff-red-bg); color: var(--diff-red);"
+        >
+          <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+          3.20% pixels · 2 semantic
+        </span>
+      </div>
+
+      <!-- Interactive Phone Device Frame -->
+      <div class="relative w-full max-w-[300px] select-none">
+        <div
+          id="phone-stage"
+          class="relative w-full aspect-[9/16.2] rounded-[34px] p-2.5 border shadow-lg overflow-hidden"
+          style="background-color: #121215; border-color: rgba(255,255,255,0.14);"
+        >
+          <!-- Inner Screen Container -->
+          <div class="relative w-full h-full rounded-[25px] overflow-hidden bg-white text-zinc-950 font-sans">
+            <!-- LAYER A: BASELINE (underneath, full width) -->
+            <div class="absolute inset-0 flex flex-col bg-[#F7F7F9] text-zinc-900">
+              <!-- Pinned iOS Status Bar -->
+              <div class="px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-tight text-zinc-900">
+                <span>09:41</span>
+                <div class="w-16 h-3.5 rounded-full bg-zinc-950"></div>
+                <div class="flex items-center gap-1">
+                  <span>5G</span>
+                  <span class="inline-block w-4 h-2 rounded-[2px] border border-zinc-900 p-[1px]">
+                    <span class="block w-full h-full bg-zinc-900 rounded-[1px]"></span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Nav Bar -->
+              <div class="px-4 py-2 flex items-center justify-between border-b border-zinc-200/80 bg-white">
+                <span class="text-[11px] text-zinc-400">‹ Back</span>
+                <span class="text-[12px] font-semibold text-zinc-900">Settings</span>
+                <span class="text-[11px] font-semibold text-blue-600 px-2 py-0.5 rounded bg-blue-50">Save</span>
+              </div>
+
+              <!-- Body (Baseline layout) -->
+              <div class="p-3.5 space-y-2.5 flex-1">
+                <div class="rounded-xl bg-white border border-zinc-200/90 divide-y divide-zinc-100">
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Workspace Plan</span>
+                    <span class="text-zinc-500">Team · $49</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">GitHub Checks</span>
+                    <span class="w-7 h-4 rounded-full bg-emerald-500 inline-flex items-center justify-end p-0.5">
+                      <span class="w-3 h-3 rounded-full bg-white"></span>
+                    </span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">iOS Simulator</span>
+                    <span class="text-zinc-500 font-mono text-[10px]">iPhone 16</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Reduce Motion</span>
+                    <span class="text-emerald-600 font-medium">On</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Mask Dynamic IDs</span>
+                    <span class="text-zinc-500 font-mono text-[10px]">2 rules</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Notifications</span>
+                    <span class="text-zinc-500">PR only</span>
+                  </div>
+                </div>
+
+                <!-- Removed text in PR -->
+                <div class="px-2 flex items-center justify-between text-[10px] text-zinc-400">
+                  <span>Last synced 2m ago</span>
+                  <span class="font-mono">v2.1.0</span>
+                </div>
+
+                <!-- Masked dynamic timestamp -->
+                <div class="px-2 pt-1 text-[10px] font-mono text-zinc-400 flex items-center justify-between">
+                  <span>Runner heartbeat</span>
+                  <span>14:21:08 UTC</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- LAYER B: PR HEAD (clipped from left by scrub %) -->
+            <div
+              id="pr-layer"
+              class="absolute inset-0 flex flex-col bg-[#F7F7F9] text-zinc-900"
+              style="clip-path: inset(0 0 0 50%);"
+            >
+              <!-- Pinned iOS Status Bar (identical!) -->
+              <div class="px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-tight text-zinc-900">
+                <span>09:41</span>
+                <div class="w-16 h-3.5 rounded-full bg-zinc-950"></div>
+                <div class="flex items-center gap-1">
+                  <span>5G</span>
+                  <span class="inline-block w-4 h-2 rounded-[2px] border border-zinc-900 p-[1px]">
+                    <span class="block w-full h-full bg-zinc-900 rounded-[1px]"></span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Nav Bar (Save -> Submit) -->
+              <div class="px-4 py-2 flex items-center justify-between border-b border-zinc-200/80 bg-white">
+                <span class="text-[11px] text-zinc-400">‹ Back</span>
+                <span class="text-[12px] font-semibold text-zinc-900">Settings</span>
+                <span class="text-[11px] font-semibold text-white px-2 py-0.5 rounded bg-blue-600">Submit</span>
+              </div>
+
+              <!-- Body (PR layout: new banner pushes 6 rows down by +44pt) -->
+              <div class="p-3.5 space-y-2.5 flex-1">
+                <!-- Added Banner -->
+                <div class="rounded-lg px-2.5 py-2 bg-amber-50 border border-amber-200 flex items-center justify-between text-[10px]">
+                  <span class="font-medium text-amber-900">Xcode 26.3 runtime available</span>
+                  <span class="text-amber-700 font-semibold">Re-baseline</span>
+                </div>
+
+                <!-- 6 Shifted Rows -->
+                <div class="rounded-xl bg-white border border-zinc-200/90 divide-y divide-zinc-100">
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Workspace Plan</span>
+                    <span class="text-zinc-500">Team · $49</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">GitHub Checks</span>
+                    <span class="w-7 h-4 rounded-full bg-emerald-500 inline-flex items-center justify-end p-0.5">
+                      <span class="w-3 h-3 rounded-full bg-white"></span>
+                    </span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">iOS Simulator</span>
+                    <span class="text-zinc-500 font-mono text-[10px]">iPhone 16</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Reduce Motion</span>
+                    <span class="text-emerald-600 font-medium">On</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Mask Dynamic IDs</span>
+                    <span class="text-zinc-500 font-mono text-[10px]">2 rules</span>
+                  </div>
+                  <div class="px-3 py-2.5 flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-zinc-800">Notifications</span>
+                    <span class="text-zinc-500">PR only</span>
+                  </div>
+                </div>
+
+                <!-- Masked dynamic timestamp (changed text, masked out!) -->
+                <div class="px-2 pt-1 text-[10px] font-mono text-zinc-400 flex items-center justify-between">
+                  <span>Runner heartbeat</span>
+                  <span>14:25:42 UTC</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- LAYER C: PIXEL DIFF OVERLAY (shown in "overlay" mode) -->
+            <div id="pixel-overlay" class="absolute inset-0 pointer-events-none hidden bg-white/75 backdrop-grayscale">
+              <!-- Save -> Submit red diff blob -->
+              <div class="absolute top-[37px] right-[12px] w-[54px] h-[22px] rounded bg-red-500/45 border border-red-600"></div>
+              <!-- Banner red diff blob -->
+              <div class="absolute top-[74px] left-[13px] right-[13px] h-[34px] rounded-lg bg-red-500/35 border border-red-600"></div>
+              <!-- Shifted rows diff band -->
+              <div class="absolute top-[118px] left-[13px] right-[13px] h-[214px] rounded-xl bg-red-500/18 border border-red-500/70"></div>
+              <!-- Masked dynamic region (purple = ignored) -->
+              <div
+                class="absolute bottom-[36px] left-[14px] right-[14px] h-[24px] rounded border border-violet-600 bg-violet-500/20 flex items-center justify-center"
+              >
+                <span class="text-[9px] font-mono font-semibold text-violet-800 bg-white/90 px-1.5 rounded">
+                  masked: [id heartbeat]
+                </span>
+              </div>
+            </div>
+
+            <!-- LAYER D: A11Y MASK OVERLAY (shown in "mask" mode) -->
+            <div id="mask-overlay" class="absolute inset-0 pointer-events-none hidden">
+              <!-- Status bar stripped from a11y -->
+              <div class="absolute top-0 left-0 right-0 h-[31px] bg-emerald-500/15 border-b border-dashed border-emerald-600 flex items-center justify-center">
+                <span class="text-[8.5px] font-mono font-semibold text-emerald-900 bg-white/95 px-1.5 rounded">
+                  status bar pinned + stripped from a11y
+                </span>
+              </div>
+              <!-- Masked dynamic element -->
+              <div
+                class="absolute bottom-[34px] left-[12px] right-[12px] h-[28px] rounded-md border-2 border-dashed border-violet-600 bg-violet-500/20 flex items-center justify-center"
+              >
+                <span class="text-[9px] font-mono font-semibold text-violet-900 bg-white/95 px-1.5 py-0.5 rounded shadow-xs">
+                  accessibilityId: "heartbeat" (ignored)
+                </span>
+              </div>
+            </div>
+
+            <!-- LAYER E: HOVER/CLICK SEMANTIC FOCUS BOXES -->
+            <div
+              data-focus-box="save"
+              class="focus-box absolute top-[35px] right-[10px] w-[58px] h-[26px] rounded-md border-2 border-amber-500 bg-amber-400/20 pointer-events-none opacity-0 transition-opacity duration-150"
+            ></div>
+            <div
+              data-focus-box="removed"
+              class="focus-box absolute bottom-[58px] left-[12px] right-[12px] h-[22px] rounded-md border-2 border-red-500 bg-red-400/20 pointer-events-none opacity-0 transition-opacity duration-150"
+            ></div>
+            <div
+              data-focus-box="shifted"
+              class="focus-box absolute top-[116px] left-[11px] right-[11px] h-[218px] rounded-xl border-2 border-blue-500 bg-blue-400/15 pointer-events-none opacity-0 transition-opacity duration-150"
+            ></div>
+
+            <!-- Split Scrubber Divider & Labels -->
+            <div id="scrub-chrome" class="absolute inset-0 pointer-events-none">
+              <div
+                id="scrub-line"
+                class="absolute top-0 bottom-0 w-[2px] bg-zinc-950 shadow-[0_0_0_1px_rgba(255,255,255,0.6)]"
+                style="left: 50%;"
+              >
+                <div
+                  class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-zinc-950 text-white border-2 border-white shadow-md flex items-center justify-center"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
+                  </svg>
+                </div>
+              </div>
+              <span class="absolute bottom-2 left-2.5 text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-950/75 text-white">
+                Baseline
+              </span>
+              <span class="absolute bottom-2 right-2.5 text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-600/90 text-white">
+                PR #142
+              </span>
+            </div>
+
+            <!-- Interactive Range Input covering viewport for smooth mouse + touch + keyboard scrubbing -->
+            <input
+              id="scrub-input"
+              type="range"
+              min="5"
+              max="95"
+              value="50"
+              aria-label="Scrub between baseline and PR screenshot"
+              class="scrub-range absolute inset-0 w-full h-full z-20 m-0 cursor-ew-resize"
+            />
+          </div>
+        </div>
+      </div>
+
+      <p class="text-[11.5px] text-center" style="color: var(--fg-subtle);">
+        Drag across the iPhone to scrub Baseline vs PR, or click a semantic diff line on the right.
+      </p>
+    </div>
+
+    <!-- Right: Semantic Diff + Audit + Intent Output -->
+    <div class="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between gap-5">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-mono font-semibold" style="color: var(--fg);">$ lookci diff</span>
+            <span
+              class="text-[11px] font-mono px-2 py-0.5 rounded"
+              style="background-color: var(--surface-subtle); color: var(--fg-muted);"
+            >
+              exit 1
+            </span>
+          </div>
+          <span class="text-[11px] font-mono" style="color: var(--fg-subtle);">hover lines to inspect</span>
+        </div>
+
+        <!-- Terminal Semantic Diff Block -->
+        <div class="code-frame rounded-xl p-4 font-mono text-[12.5px] leading-relaxed space-y-1.5 overflow-x-auto">
+          <div class="flex items-center justify-between text-[11px] pb-2 mb-2 border-b" style="border-color: var(--code-border); color: var(--code-muted);">
+            <span>run 2026-12-07T07-50-46Z</span>
+            <span>5 screens · 1 changed · 35.2s</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-zinc-100 font-semibold">settings</span>
+            <span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-red-500/20 text-red-300">CHANGED</span>
+            <span class="text-zinc-400">pixels 3.20%</span>
+            <span class="text-zinc-500">(2 semantic)</span>
+          </div>
+
+          <button
+            type="button"
+            data-diff-focus="save"
+            class="diff-line w-full text-left px-2 py-1 rounded-md hover:bg-white/10 focus-visible:bg-white/10 flex items-start gap-2 text-amber-300"
+          >
+            <span class="shrink-0 font-bold">~</span>
+            <span>
+              button <span class="text-zinc-300">"Save"</span> → <span class="text-white font-semibold">"Submit"</span>
+              <span class="text-zinc-500 ml-1.5">[id save]</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-diff-focus="removed"
+            class="diff-line w-full text-left px-2 py-1 rounded-md hover:bg-white/10 focus-visible:bg-white/10 flex items-start gap-2 text-red-300"
+          >
+            <span class="shrink-0 font-bold">-</span>
+            <span>text <span class="text-zinc-300">"Last synced 2m ago"</span></span>
+          </button>
+
+          <button
+            type="button"
+            data-diff-focus="shifted"
+            class="diff-line w-full text-left px-2 py-1 rounded-md hover:bg-white/10 focus-visible:bg-white/10 flex items-start gap-2 text-sky-300"
+          >
+            <span class="shrink-0 font-bold">↕</span>
+            <span>6 elements shifted <span class="text-zinc-400">(0, +44 pt)</span></span>
+          </button>
+
+          <div class="pt-1.5 flex items-center gap-2 text-zinc-400">
+            <span class="text-zinc-200">profile</span>
+            <span class="text-emerald-400">unchanged</span>
+          </div>
+          <div class="flex items-center gap-2 text-zinc-400">
+            <span class="text-zinc-200">billing</span>
+            <span class="text-emerald-400">unchanged</span>
+          </div>
+          <div class="flex items-center gap-2 text-zinc-400">
+            <span class="text-zinc-200">onboarding-2</span>
+            <span class="text-sky-400">NEW (no baseline)</span>
+          </div>
+        </div>
+
+        <!-- Deterministic A11y Audit Card -->
+        <div
+          class="rounded-xl p-3.5 border space-y-2"
+          style="background-color: var(--surface-subtle); border-color: var(--border);"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold" style="color: var(--fg);">Deterministic A11y Audit</span>
+            <span
+              class="text-[11px] font-mono px-1.5 py-0.5 rounded"
+              style="background-color: var(--diff-amber-bg); color: var(--diff-amber);"
+            >
+              no LLM · 0 flakes
+            </span>
+          </div>
+          <div class="font-mono text-[11.5px] space-y-1" style="color: var(--fg-muted);">
+            <div class="flex items-center justify-between gap-2">
+              <span><strong style="color: var(--diff-amber);">small-target</strong> textfield [id search-field]</span>
+              <span style="color: var(--fg-subtle);">740×22 pt (&lt;44)</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span><strong style="color: var(--diff-green);">masked</strong> [id heartbeat]</span>
+              <span style="color: var(--fg-subtle);">0 false diffs</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Agent Intent + Human Gate Footer -->
+      <div
+        class="rounded-xl p-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        style="background-color: var(--surface); border-color: var(--border-strong);"
+      >
+        <div class="min-w-0">
+          <div class="text-[11px] font-mono uppercase tracking-wider" style="color: var(--fg-subtle);">
+            Agent note via explain_intent
+          </div>
+          <p class="text-xs mt-0.5 leading-snug" style="color: var(--fg);">
+            "Renamed Save → Submit per #142; added Xcode runtime banner."
+          </p>
+        </div>
+        <div
+          class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11.5px] font-mono font-medium border"
+          style="background-color: var(--diff-green-bg); border-color: color-mix(in srgb, var(--diff-green) 28%, transparent); color: var(--diff-green);"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+          Human runs accept
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: AGENT MCP LOOP -->
+  <div data-wb-panel="mcp" class="hidden p-5 sm:p-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-5 space-y-2.5" role="tablist" aria-label="Agent MCP steps">
+        <button
+          type="button"
+          data-mcp-step="0"
+          class="mcp-step-btn w-full text-left p-3.5 rounded-xl border"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-xs font-semibold" style="color: var(--fg);">1. capture</span>
+            <span class="text-[11px] font-mono" style="color: var(--fg-subtle);">affectedSince: "main"</span>
+          </div>
+          <p class="text-xs mt-1" style="color: var(--fg-muted);">
+            Runs only Maestro flows mapped to changed files over persistent <code class="font-mono">maestro mcp</code>.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          data-mcp-step="1"
+          class="mcp-step-btn w-full text-left p-3.5 rounded-xl border"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-xs font-semibold" style="color: var(--fg);">2. diff + audit</span>
+            <span class="text-[11px] font-mono" style="color: var(--diff-red);">1 regression</span>
+          </div>
+          <p class="text-xs mt-1" style="color: var(--fg-muted);">
+            Reads compact text diff first (zero wasted image tokens) and flags layout shifts + a11y violations.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          data-mcp-step="2"
+          class="mcp-step-btn w-full text-left p-3.5 rounded-xl border"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-xs font-semibold" style="color: var(--fg);">3. screen → self-fix</span>
+            <span class="text-[11px] font-mono" style="color: var(--diff-amber);">kind: "diff"</span>
+          </div>
+          <p class="text-xs mt-1" style="color: var(--fg-muted);">
+            Fetches the diff PNG only when pixels changed, fixes the padding bug, and re-captures before opening the PR.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          data-mcp-step="3"
+          class="mcp-step-btn w-full text-left p-3.5 rounded-xl border"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-xs font-semibold" style="color: var(--fg);">4. explain_intent</span>
+            <span class="text-[11px] font-mono" style="color: var(--diff-green);">no approve tool</span>
+          </div>
+          <p class="text-xs mt-1" style="color: var(--fg-muted);">
+            Attaches a 1-sentence note for the human reviewer. Agents cannot accept baselines—no reward hacking.
+          </p>
+        </button>
+      </div>
+
+      <div class="lg:col-span-7 code-frame rounded-xl p-4 sm:p-5 font-mono text-xs leading-relaxed">
+        <div class="flex items-center justify-between pb-3 mb-3 border-b" style="border-color: var(--code-border); color: var(--code-muted);">
+          <span id="mcp-trace-title">mcp__lookci__capture</span>
+          <span class="text-emerald-400">stdio · local · $0 account</span>
+        </div>
+        <pre id="mcp-trace-body" class="whitespace-pre-wrap overflow-x-auto text-zinc-200 m-0"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .wb-tab[aria-selected="true"] {
+    background-color: var(--btn-bg);
+    color: var(--btn-fg);
+  }
+  .wb-tab[aria-selected="false"] {
+    color: var(--fg-muted);
+  }
+  .wb-tab[aria-selected="false"]:hover {
+    color: var(--fg);
+  }
+
+  .diff-mode-btn[data-active="true"] {
+    background-color: var(--btn-bg);
+    color: var(--btn-fg);
+  }
+  .diff-mode-btn:not([data-active="true"]) {
+    color: var(--fg-muted);
+  }
+  .diff-mode-btn:not([data-active="true"]):hover {
+    color: var(--fg);
+  }
+
+  .mcp-step-btn {
+    background-color: var(--surface);
+    border-color: var(--border);
+  }
+  .mcp-step-btn[data-active="true"] {
+    background-color: var(--surface-subtle);
+    border-color: var(--border-strong);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const root = document.getElementById("workbench");
+    if (!root) return;
+
+    // 1. Workbench main tabs (Diff vs MCP Loop)
+    const tabs = root.querySelectorAll("[data-wb-tab]");
+    const panels = root.querySelectorAll("[data-wb-panel]");
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.getAttribute("data-wb-tab");
+        tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+        panels.forEach((p) => p.classList.toggle("hidden", p.getAttribute("data-wb-panel") !== target));
+      });
+    });
+
+    // 2. Split scrubber + Diff mode toggles
+    const scrubInput = document.getElementById("scrub-input");
+    const prLayer = document.getElementById("pr-layer");
+    const scrubLine = document.getElementById("scrub-line");
+    const scrubChrome = document.getElementById("scrub-chrome");
+    const pixelOverlay = document.getElementById("pixel-overlay");
+    const maskOverlay = document.getElementById("mask-overlay");
+    const modeBtns = root.querySelectorAll("[data-diff-mode]");
+
+    const setScrub = (pct) => {
+      if (prLayer) prLayer.style.clipPath = `inset(0 0 0 ${pct}%)`;
+      if (scrubLine) scrubLine.style.left = `${pct}%`;
+    };
+
+    if (scrubInput) {
+      scrubInput.addEventListener("input", () => setScrub(scrubInput.value));
+    }
+
+    const setMode = (mode) => {
+      modeBtns.forEach((b) => b.setAttribute("data-active", String(b.getAttribute("data-diff-mode") === mode)));
+      const isSplit = mode === "split";
+      if (scrubChrome) scrubChrome.classList.toggle("hidden", !isSplit);
+      if (scrubInput) scrubInput.classList.toggle("hidden", !isSplit);
+      if (pixelOverlay) pixelOverlay.classList.toggle("hidden", mode !== "overlay");
+      if (maskOverlay) maskOverlay.classList.toggle("hidden", mode !== "mask");
+      if (prLayer) {
+        prLayer.style.clipPath = isSplit
+          ? `inset(0 0 0 ${scrubInput ? scrubInput.value : 50}%)`
+          : "inset(0 0 0 0%)";
+      }
+    };
+    modeBtns.forEach((b) => b.addEventListener("click", () => setMode(b.getAttribute("data-diff-mode"))));
+    setMode("split");
+
+    // 3. Semantic diff line hover/click -> highlight phone bounding box
+    const focusBtns = root.querySelectorAll("[data-diff-focus]");
+    const focusBoxes = root.querySelectorAll("[data-focus-box]");
+    let pinnedKey = null;
+
+    const showBox = (key) => {
+      focusBoxes.forEach((box) => {
+        const match = box.getAttribute("data-focus-box") === key;
+        box.classList.toggle("opacity-100", match);
+        box.classList.toggle("opacity-0", !match);
+      });
+    };
+
+    focusBtns.forEach((btn) => {
+      const key = btn.getAttribute("data-diff-focus");
+      btn.addEventListener("mouseenter", () => {
+        if (!pinnedKey) showBox(key);
+      });
+      btn.addEventListener("mouseleave", () => {
+        if (!pinnedKey) showBox(null);
+      });
+      btn.addEventListener("click", () => {
+        pinnedKey = pinnedKey === key ? null : key;
+        showBox(pinnedKey);
+        if (pinnedKey && scrubInput) {
+          // Reveal PR side when inspecting save/shifted, baseline side when inspecting removed text
+          const pct = pinnedKey === "removed" ? 85 : 15;
+          scrubInput.value = String(pct);
+          setMode("split");
+          setScrub(pct);
+        }
+      });
+    });
+
+    // 4. Agent MCP step switcher
+    const MCP_TRACES = [
+      {
+        title: "→ mcp__lookci__capture",
+        body: `// Tool input
+{ "affectedSince": "main" }
+
+// Tool result (35.2 s · persistent maestro mcp session)
+run 2026-12-07T07-50-46Z: captured 3 screen(s): settings, profile, billing
+Next: call \`diff\`.`,
+      },
+      {
+        title: "→ mcp__lookci__diff  +  mcp__lookci__audit",
+        body: `// diff()
+settings  CHANGED  pixels 3.20%  (2 semantic)
+  ~ button "Save" → "Submit"  [id save]
+  - text "Last synced 2m ago"
+  ↕ 6 elements shifted (0, +44)
+profile   unchanged
+billing   unchanged
+
+// audit()
+settings
+  small-target  textfield  [id search-field]  740×22 pt`,
+      },
+      {
+        title: "→ mcp__lookci__screen  →  agent fixes code & re-captures",
+        body: `// Agent inspects pixel diff image before editing
+{ "screen": "settings", "kind": "diff" }
+→ image/png (1170×2532, masked dynamic regions ignored)
+
+// Agent raises SearchField minHeight to 44 pt and re-runs capture()
+// audit() → settings  ok`,
+      },
+      {
+        title: "→ mcp__lookci__explain_intent  (no accept tool exists)",
+        body: `// Tool input
+{
+  "screen": "settings",
+  "note": "Renamed Save → Submit per #142; added Xcode runtime banner."
+}
+
+// Tool result
+Noted for "settings" in run 2026-12-07T07-50-46Z.
+A human reviews and accepts with \`lookci accept\`.`,
+      },
+    ];
+
+    const stepBtns = root.querySelectorAll("[data-mcp-step]");
+    const traceTitle = document.getElementById("mcp-trace-title");
+    const traceBody = document.getElementById("mcp-trace-body");
+
+    const setStep = (idx) => {
+      stepBtns.forEach((b) => b.setAttribute("data-active", String(Number(b.getAttribute("data-mcp-step")) === idx)));
+      const t = MCP_TRACES[idx];
+      if (traceTitle && t) traceTitle.textContent = t.title;
+      if (traceBody && t) traceBody.textContent = t.body;
+    };
+    stepBtns.forEach((b) => b.addEventListener("click", () => setStep(Number(b.getAttribute("data-mcp-step")))));
+    setStep(0);
+  })();
+</script>

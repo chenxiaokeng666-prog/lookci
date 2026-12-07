@@ -1,0 +1,198 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const commands = [
+  { cmd: "lookci init", desc: "Write an example lookci.yml into the current repo (fails if it already exists)." },
+  { cmd: "lookci capture [--screens a,b] [--affected <git-ref>]", desc: "Run Maestro flows over persistent maestro mcp, settle frames, and store PNG + normalized a11y JSON in .lookci/runs/." },
+  { cmd: "lookci diff [--run <id>]", desc: "Compare a run against accepted baselines for its exact environment fingerprint. Exits 1 on any visual or semantic change." },
+  { cmd: "lookci review [--run <id>]", desc: "Generate a self-contained local HTML review page (baseline, current, diff image, semantic list, intent notes)." },
+  { cmd: "lookci audit [--run <id>]", desc: "Run deterministic accessibility checks (missing-label, small-target < 44×44 pt, truncated text). Exits 1 on findings." },
+  { cmd: "lookci accept [--run <id>] [--screen a,b]", desc: "Human-only command that updates .lookci/baselines/<fingerprintId>/. Never exposed to MCP agents." },
+  { cmd: "lookci mcp", desc: "Start the stdio MCP server (5 tools: capture, diff, screen, audit, explain_intent)." },
+];
+---
+
+<BaseLayout title="Docs — lookci" description="Quickstart, CLI commands, lookci.yml schema, and verified iOS determinism rules." activeNav="docs">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <!-- Sidebar -->
+      <aside class="lg:col-span-3">
+        <div class="lg:sticky lg:top-24 space-y-6">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider font-semibold mb-2.5" style="color: var(--fg);">
+              Documentation
+            </p>
+            <ul class="space-y-1.5 text-sm" style="color: var(--fg-muted);">
+              <li><a href="#quickstart" class="block py-1 hover:text-[var(--fg)]">Quickstart</a></li>
+              <li><a href="#cli" class="block py-1 hover:text-[var(--fg)]">CLI commands</a></li>
+              <li><a href="#config" class="block py-1 hover:text-[var(--fg)]">lookci.yml schema</a></li>
+              <li><a href="#determinism" class="block py-1 hover:text-[var(--fg)]">Determinism rules</a></li>
+              <li><a href="#verified" class="block py-1 hover:text-[var(--fg)]">S1 benchmarks</a></li>
+              <li><a href="#license" class="block py-1 hover:text-[var(--fg)]">Open-core license</a></li>
+            </ul>
+          </div>
+
+          <div class="pt-4 border-t" style="border-color: var(--border);">
+            <a
+              href="/docs/mcp"
+              class="inline-flex items-center gap-2 text-sm font-medium hover:underline"
+              style="color: var(--accent);"
+            >
+              <span>MCP Server Guide</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main content -->
+      <div class="lg:col-span-9 space-y-14 min-w-0">
+        <section id="quickstart" class="scroll-mt-24">
+          <div class="inline-flex items-center gap-2 text-xs font-mono mb-3" style="color: var(--fg-subtle);">
+            <span>Docs</span>
+            <span>/</span>
+            <span style="color: var(--fg);">Quickstart</span>
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight" style="color: var(--fg);">
+            Quickstart
+          </h1>
+          <p class="mt-3 text-base leading-relaxed" style="color: var(--fg-muted);">
+            lookci never compiles your app. Point it at the simulator <code class="font-mono text-xs">.app</code> bundle your existing Xcode, GitHub Actions, or EAS workflow produces, and reuse your existing Maestro YAML flows.
+          </p>
+
+          <div class="mt-5 surface-card rounded-xl p-4 text-sm" style="color: var(--fg-muted);">
+            <strong style="color: var(--fg);">Prerequisites:</strong> macOS with Xcode &amp; an iOS Simulator runtime, Node ≥ 22.18, and <a href="https://docs.maestro.dev" target="_blank" rel="noreferrer" class="underline" style="color: var(--fg);">Maestro 2.x</a> (plus Java 17+ in <code class="font-mono text-xs">JAVA_HOME</code>).
+          </div>
+
+          <div class="mt-5 code-frame rounded-xl overflow-hidden">
+            <div class="px-4 py-2 border-b flex items-center justify-between text-xs font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
+              <span>Install from source (pre-alpha)</span>
+              <button
+                type="button"
+                data-copy={`git clone https://github.com/ychetra/lookci && cd lookci\nnpm install && npm run build && npm link\n\ncd ~/your-mobile-app\nlookci init\nlookci capture\nlookci accept`}
+                class="px-2 py-0.5 rounded hover:bg-white/10 text-zinc-300"
+              >
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre class="p-4 text-[12.5px] leading-relaxed overflow-x-auto m-0 text-zinc-200"><code>git clone https://github.com/ychetra/lookci &amp;&amp; cd lookci
+npm install &amp;&amp; npm run build &amp;&amp; npm link
+
+cd ~/your-mobile-app
+lookci init              # writes lookci.yml
+lookci capture           # captures every takeScreenshot: &lt;name&gt; step
+lookci accept            # human sets first baseline
+# ... edit UI ...
+lookci capture --affected main &amp;&amp; lookci diff
+lookci review            # opens local HTML comparison page</code></pre>
+          </div>
+        </section>
+
+        <section id="cli" class="scroll-mt-24 pt-10 border-t" style="border-color: var(--border);">
+          <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">CLI commands</h2>
+          <p class="mt-2 text-sm" style="color: var(--fg-muted);">
+            Options are strictly scoped per subcommand—unknown flags fail fast instead of silently widening a command's scope.
+          </p>
+          <div class="mt-5 space-y-3">
+            {commands.map((c) => (
+              <div class="surface-card rounded-xl p-4">
+                <code class="font-mono text-xs sm:text-[13px] font-semibold" style="color: var(--fg);">{c.cmd}</code>
+                <p class="mt-1.5 text-sm leading-relaxed" style="color: var(--fg-muted);">{c.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="config" class="scroll-mt-24 pt-10 border-t" style="border-color: var(--border);">
+          <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">
+            <code class="font-mono">lookci.yml</code> schema
+          </h2>
+          <p class="mt-2 text-sm" style="color: var(--fg-muted);">
+            Validated strictly with Zod on load—typos and unknown keys throw with their exact field path.
+          </p>
+
+          <div class="mt-5 code-frame rounded-xl p-4 sm:p-5 text-[12.5px] leading-relaxed overflow-x-auto">
+            <pre class="m-0 text-zinc-200"><code>version: 1                          # required
+app:
+  ios: build/Release-iphonesimulator/App.app   # path to simulator .app
+flows: .maestro/                    # single YAML file or directory of flows
+device:
+  ios:
+    name: iPhone 16                 # exact simctl device name
+    # runtime: iOS 26.3             # optional; defaults to newest installed
+determinism:
+  locale: en_US                     # POSIX locale (default: en_US)
+  appearance: [light, dark]         # "light" | "dark" | ["light", "dark"]
+  reduceMotion: true                # default: true
+  masks: [dynamic-timestamp]        # accessibilityIdentifiers painted out
+  tolerance: 0                      # fraction of pixels allowed (0..0.1)
+affected:                           # glob -> screen names for --affected
+  "src/screens/Settings/**": [settings, settings-edit]</code></pre>
+          </div>
+        </section>
+
+        <section id="determinism" class="scroll-mt-24 pt-10 border-t" style="border-color: var(--border);">
+          <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">
+            Verified determinism mechanics (iOS)
+          </h2>
+          <div class="mt-5 overflow-x-auto surface-card rounded-xl">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b text-xs font-mono uppercase" style="border-color: var(--border); color: var(--fg-subtle);">
+                  <th class="py-3 px-4">Rule</th>
+                  <th class="py-3 px-4">Mechanism</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y" style="border-color: var(--border); color: var(--fg-muted);">
+                <tr>
+                  <td class="py-3 px-4 font-medium" style="color: var(--fg);">Status bar</td>
+                  <td class="py-3 px-4"><code class="font-mono text-xs">simctl status_bar override --time 9:41</code> + iOS/iPadOS status-bar sibling stripping in the a11y adapter (iOS still emits live wall-clock time in accessibility snapshots).</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-medium" style="color: var(--fg);">Locale &amp; appearance</td>
+                  <td class="py-3 px-4"><code class="font-mono text-xs">simctl spawn defaults write -g AppleLanguages / AppleLocale</code> + <code class="font-mono text-xs">simctl ui appearance light|dark</code>.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-medium" style="color: var(--fg);">Reduce Motion</td>
+                  <td class="py-3 px-4"><code class="font-mono text-xs">simctl spawn defaults write com.apple.Accessibility ReduceMotionEnabled -bool true</code>.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-medium" style="color: var(--fg);">Settle loop</td>
+                  <td class="py-3 px-4"><code class="font-mono text-xs">simctl io screenshot</code> every 250 ms until 2 consecutive masked PNGs match (max 8 attempts).</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-medium" style="color: var(--fg);">Environment fingerprint</td>
+                  <td class="py-3 px-4">SHA-256 of <code class="font-mono text-xs">&#123;platform, device, runtime, xcode, macos, arch&#125;</code>. Baselines are stored per 12-char id so cross-Xcode comparisons never happen silently.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-medium" style="color: var(--fg);">A11y-ID masks</td>
+                  <td class="py-3 px-4">Frames scaled by <code class="font-mono text-xs">pngWidth / screenPoints</code> are painted identically in both PNGs and stripped from the semantic tree.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="verified" class="scroll-mt-24 pt-10 border-t" style="border-color: var(--border);">
+          <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">
+            Spike S1 verification notes (D15)
+          </h2>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+            Tested on macOS 26.3, Xcode 26.2, iOS 26.3 Simulator, and Maestro 2.13.0. Driving flow segments through Maestro's built-in persistent <code class="font-mono text-xs">maestro mcp</code> stdio server (<code class="font-mono text-xs">run</code> + <code class="font-mono text-xs">inspect_screen</code>) ran 5 segmented screens + 5 hierarchy dumps in <strong>35.2 s</strong> versus <strong>44.1 s</strong> for a single whole-flow <code class="font-mono text-xs">maestro test</code> (<strong>0.80×</strong>), cutting per-screen hierarchy time from 13.2 s to <strong>121–147 ms</strong>.
+          </p>
+        </section>
+
+        <section id="license" class="scroll-mt-24 pt-10 border-t" style="border-color: var(--border);">
+          <h2 class="text-2xl font-semibold tracking-tight" style="color: var(--fg);">
+            Open-core license split (D4)
+          </h2>
+          <ul class="mt-3 space-y-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+            <li><strong style="color: var(--fg);">Apache-2.0 (open source):</strong> CLI, capture runner, pixel + accessibility diff engine, and MCP server (<code class="font-mono text-xs">ychetra/lookci</code>).</li>
+            <li><strong style="color: var(--fg);">FSL-1.1-ALv2 (source-available, M2):</strong> Self-hostable review portal (single Docker image: Postgres + S3-compatible storage + GitHub App; converts to Apache-2.0 after 2 years).</li>
+            <li><strong style="color: var(--fg);">Commercial:</strong> Managed M4 Mac runners and enterprise SSO.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

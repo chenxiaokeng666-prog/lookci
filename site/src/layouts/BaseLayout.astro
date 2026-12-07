@@ -1,0 +1,77 @@
+---
+import "../styles/global.css";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+
+interface Props {
+  title?: string;
+  description?: string;
+  activeNav?: "home" | "docs" | "mcp";
+}
+
+const {
+  title = "lookci — Deterministic visual review for real mobile screens + MCP",
+  description = "Open-core visual and accessibility diffing for real iOS app screens. Capture-only, runs your existing Maestro flows, and gives Claude Code & Codex an MCP loop before PR review.",
+  activeNav = "home",
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <script is:inline>
+      // Default to light mode unless the visitor explicitly switched to dark.
+      (() => {
+        try {
+          const saved = localStorage.getItem("lookci-theme");
+          const theme = saved === "dark" ? "dark" : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen flex flex-col">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:rounded-md btn-primary text-xs font-medium"
+    >
+      Skip to content
+    </a>
+    <Header activeNav={activeNav} />
+    <main id="main" class="flex-1">
+      <slot />
+    </main>
+    <Footer />
+
+    <script is:inline>
+      // Global copy-to-clipboard buttons
+      document.addEventListener("click", async (e) => {
+        const btn = e.target instanceof Element ? e.target.closest("[data-copy]") : null;
+        if (!btn) return;
+        const value = btn.getAttribute("data-copy");
+        if (!value) return;
+        try {
+          await navigator.clipboard.writeText(value);
+          const label = btn.querySelector("[data-copy-label]");
+          const orig = label ? label.textContent : null;
+          btn.setAttribute("data-copied", "true");
+          if (label) label.textContent = "Copied";
+          setTimeout(() => {
+            btn.removeAttribute("data-copied");
+            if (label && orig) label.textContent = orig;
+          }, 1600);
+        } catch {}
+      });
+    </script>
+  </body>
+</html>
