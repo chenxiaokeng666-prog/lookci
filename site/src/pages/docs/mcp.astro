@@ -30,7 +30,7 @@ const tools = [
   { name: "capture", params: ["screens?: string[]", "affectedSince?: git-ref"], ret: "run id + settle status per screen" },
   { name: "diff", params: ["runId?"], ret: "text: CHANGED · unchanged · NEW · MISSING, with ~ - + ↕ lines" },
   { name: "screen", params: ["screen", 'kind: current | baseline | diff | a11y', "runId?"], ret: "PNG, or the a11y tree as JSON" },
-  { name: "audit", params: ["runId?"], ret: "missing-label · small-target < 44 pt · clipped · truncated" },
+  { name: "audit", params: ["runId?"], ret: "missing label · target < 44 pt · likely truncated text" },
   { name: "review", params: ["runId?"], ret: "a11y · copy · layout · pixel: one line per finding, rect in pt" },
   { name: "explain_intent", params: ["screen", "note", "runId?"], ret: "ack; note shown to the reviewer" },
   { name: "pr_status", params: ["pr: number"], ret: "portal check state + comments", m2: true },
@@ -83,7 +83,7 @@ const tools = [
       <div class="mt-5" data-tabs>
         <div class="seg-control" role="tablist" aria-label="Agent">
           {setups.map((s, i) => (
-            <button type="button" role="tab" id={`tab-${s.id}`} aria-controls={`panel-${s.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} class="seg-item h-8 px-3.5 text-[13px]">
+            <button type="button" role="tab" id={`tab-${s.id}`} aria-controls={`panel-${s.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} class="seg-item min-h-11 px-2.5 sm:px-3.5 text-[13px]">
               <BrandMark name={s.icon} size={14} />
               <span>{s.label}</span>
             </button>
@@ -99,7 +99,7 @@ const tools = [
 
     <section id="tools" class="doc-section">
       <h2 class="doc-h2"><span>02</span>Tools</h2>
-      <p class="doc-lede">Five now, one with the portal. Images only when asked for.</p>
+      <p class="doc-lede">Six local tools. <code class="font-mono">pr_status</code> is planned with the portal.</p>
       <ul class="mt-5 rounded-xl border overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
         {tools.map((t) => (
           <li class="tool-row">
@@ -298,7 +298,6 @@ const tools = [
   .pchip-m2 { color: var(--fg-subtle); border-style: dashed; background-color: transparent; }
   .pchip-never { color: var(--diff-red); background-color: var(--diff-red-bg); border-color: var(--diff-red-border); }
 
-  :global(.skill-block pre) { white-space: pre-wrap; }
 
   .next-link { display: flex; flex-direction: column; gap: 0.25rem; padding: 2rem 1.25rem; }
   @media (min-width: 40rem) { .next-link { padding: 2.5rem; } }

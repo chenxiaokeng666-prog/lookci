@@ -14,7 +14,7 @@ lookci captures the app's screens on the iOS simulator and compares them with ba
 3. For each changed screen, decide **intended** or **regression**. Read the semantic lines first (`~` changed, `-` removed, `+` added, `↕` shifted); fetch `screen` with `kind: "diff"` or `"current"` when pixels changed with no semantic lines.
    - Regression: fix the code, go back to step 1.
    - Intended: call `explain_intent` with one sentence a reviewer can check against the image ("Save renamed to Submit per issue #12").
-4. **Review** with `review`. Each line names the element and its rect in pt. Fix the `error` and `warn` lines your change caused; `info` pixel lines are changes to judge in step 3.
+4. **Review** with `review`. Findings include a screen and a rect in pt, plus the element name when available. Fix the `error` and `warn` lines your change caused. Judge `info` pixel lines using step 3. If a check was skipped, report the reason and resolve it before calling the run clean.
 5. Report to the human: run id, each changed screen with its verdict, and that they accept with `lookci accept` after review.
 
 ## Rules

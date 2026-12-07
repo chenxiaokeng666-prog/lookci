@@ -112,7 +112,7 @@ export function createServer(deps: ServerDeps): McpServer {
     guard(async (args) => {
       const config = await deps.getConfig();
       const r = await reviewRun(store, { runId: args.runId, masks: config?.determinism.masks });
-      return text(formatReview(r.findings, r.noBaseline));
+      return text(formatReview(r.findings, r.skipped, r.partial));
     }),
   );
 

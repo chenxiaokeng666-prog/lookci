@@ -32,3 +32,10 @@ test("different sizes count as fully changed, never throw", () => {
   assert.equal(r.ratio, 1);
   assert.equal(r.sizeMismatch, true);
 });
+
+test("changed regions are computed only when asked", () => {
+  const a = png(10, 10, W);
+  const b = png(10, 10, W, [{ x: 0, y: 0, w: 2, h: 2, rgb: K }]);
+  assert.equal(diffPixels(a, b).regions, undefined);
+  assert.deepEqual(diffPixels(a, b, { regions: true }).regions, [{ x: 0, y: 0, width: 2, height: 2 }]);
+});

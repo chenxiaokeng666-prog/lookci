@@ -7,10 +7,10 @@
 | # | Case | How it's checked |
 |---|---|---|
 | 1 | Every finding has **check · screen · rect (pt) · severity · one-line note ≤ 80 chars** | Test parses every line |
-| 2 | A clean run is **one line**: `4 checks, 0 findings` | Test |
+| 2 | A clean run is **one line**: `4 checks, 0 findings`. Incomplete reviews identify skipped checks and screens. | Test |
 | 3 | The same capture twice gives **byte-identical** findings | Test runs review twice |
 | 4 | **0 false positives on the real fixtures**: Copy, Layout and Pixel add nothing; A11y matches `audit` exactly (its rules are already tested on those fixtures) | Test over `test/fixtures/` |
-| 5 | Each finding **names an element** (quoted label or `[id …]`) the agent can grep for | Test |
+| 5 | Use a quoted label or `[id …]` when a matching element can be identified. The screen and rectangle locate findings without a usable element label. | Test |
 | 6 | Checks take **< 1 s per screen** over stored files | Test on a 1170×2532 pair |
 
 ## The human (site and portal)
@@ -29,6 +29,6 @@
 | Check | Finds | Severity |
 |---|---|---|
 | a11y | `audit` rules: missing label (error), target < 44 pt, truncated text (warn) | error / warn |
-| copy | The same text stacked twice, gap ≤ half its height (a doubled header) | warn |
-| layout | A sibling whose left edge is 2–8 pt off the edge its siblings share | warn |
-| pixel | Each changed region vs the baseline, masks honoured, named by the element under it | info |
+| copy | The same visible sibling text stacked twice, gap ≤ half its height | warn |
+| layout | An isolated left edge 2–8 pt off the shared edge of comparable siblings | warn |
+| pixel | Up to eight changed regions vs the baseline and a count of the rest. Masks apply to both captures. Names require overlap with changed pixels. | info |

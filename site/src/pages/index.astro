@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import DiffWorkbench from "../components/DiffWorkbench.astro";
 import BrandMark, { type BrandName } from "../components/BrandMark.astro";
+import CodeBlock from "../components/docs/CodeBlock.astro";
 
 const waitlistUrl = import.meta.env.PUBLIC_WAITLIST_URL ?? "";
 
@@ -9,7 +10,7 @@ const waitlistUrl = import.meta.env.PUBLIC_WAITLIST_URL ?? "";
 const proof = [
   { value: "35.2 s", label: "5 screens + a11y trees", note: "vs 44.1 s plain maestro test" },
   { value: "121 ms", label: "per accessibility tree", note: "vs 13.2 s via CLI" },
-  { value: "0", label: "false diffs", note: "unchanged re-run" },
+  { value: "0", label: "changed pixels", note: "one masked 5-screen re-run" },
   { value: "$0", label: "self-hosted", note: "Apache-2.0, forever" },
 ];
 
@@ -177,7 +178,7 @@ const stacks: { label: string; icon?: BrandName }[] = [
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="seg" role="tablist" aria-label="MCP client">
             {clients.map((c, i) => (
-              <button type="button" role="tab" class="seg-item" data-client={c.key} aria-selected={i === 0 ? "true" : "false"}>
+              <button type="button" role="tab" class="seg-item min-h-11 px-2.5 sm:px-3.5" data-client={c.key} id={`home-tab-${c.key}`} aria-controls={`home-panel-${c.key}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
                 <BrandMark name={c.icon} size={14} />
                 <span>{c.label}</span>
               </button>
@@ -186,15 +187,8 @@ const stacks: { label: string; icon?: BrandName }[] = [
           <a href="/docs/mcp" class="text-[13px] link">MCP reference →</a>
         </div>
         {clients.map((c, i) => (
-          <div class="code-frame rounded-xl overflow-hidden mt-3" data-client-panel={c.key} hidden={i !== 0} role="tabpanel" aria-label={c.label}>
-            <div class="h-10 pl-4 pr-1.5 flex items-center justify-between text-[11.5px] font-mono border-b" style="border-color: var(--code-border); color: var(--code-muted);">
-              <span>{c.file}</span>
-              <button type="button" class="copy h-7 px-2.5 rounded-md inline-flex items-center gap-1.5" data-copy={c.code} aria-label={`Copy ${c.label} config`}>
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-                <span data-copy-label>Copy</span>
-              </button>
-            </div>
-            <pre class="m-0 p-5 text-[13px] leading-[1.75] overflow-x-auto"><code>{c.code}</code></pre>
+          <div class="mt-3" data-client-panel={c.key} id={`home-panel-${c.key}`} hidden={i !== 0} role="tabpanel" aria-labelledby={`home-tab-${c.key}`}>
+            <CodeBlock title={c.file} code={c.code} />
           </div>
         ))}
         <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">Pre-alpha: <a href="/docs" class="link">install from source</a> until the npm release.</p>
@@ -253,7 +247,7 @@ const stacks: { label: string; icon?: BrandName }[] = [
           <div class="field mt-4">
             <label for="waitlist-email" class="sr-only">Work email</label>
             <input id="waitlist-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />
-            <button type="submit" class="btn-tactile h-10 px-4 text-[13.5px]">Request access</button>
+            <button type="submit" class="btn-tactile min-h-11 px-4 text-[13.5px]">Request access</button>
           </div>
           <p id="waitlist-status" class="mt-3 min-h-5 text-center text-[13px]" role="status" aria-live="polite" style="color: var(--fg-subtle);"></p>
         </form>
@@ -365,9 +359,6 @@ const stacks: { label: string; icon?: BrandName }[] = [
     .loop-human { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
   }
 
-  .copy { color: var(--code-muted); }
-  .copy:hover { color: var(--code-fg); background-color: rgba(255, 255, 255, 0.08); }
-  .copy[data-copied] { color: #4ade80; }
 
   .plans {
     display: grid;
@@ -397,7 +388,7 @@ const stacks: { label: string; icon?: BrandName }[] = [
     display: inline-flex;
     align-items: center;
     gap: 0.4375rem;
-    height: 2.125rem;
+    min-height: 2.75rem;
     padding: 0 0.875rem;
     border-radius: 999px;
     border: 1px solid var(--border-strong);
@@ -442,7 +433,11 @@ const stacks: { label: string; icon?: BrandName }[] = [
   for (const root of document.querySelectorAll<HTMLElement>("[data-clients]")) {
     const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-client]")];
     const pick = (key: string) => {
-      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.client === key)));
+      tabs.forEach((t) => {
+        const selected = t.dataset.client === key;
+        t.setAttribute("aria-selected", String(selected));
+        t.tabIndex = selected ? 0 : -1;
+      });
       root.querySelectorAll<HTMLElement>("[data-client-panel]").forEach((p) => (p.hidden = p.dataset.clientPanel !== key));
     };
     tabs.forEach((t, i) => {
@@ -450,6 +445,7 @@ const stacks: { label: string; icon?: BrandName }[] = [
       t.addEventListener("keydown", (e) => {
         const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!step) return;
+        e.preventDefault();
         const next = tabs[(i + step + tabs.length) % tabs.length];
         next.focus();
         pick(next.dataset.client!);

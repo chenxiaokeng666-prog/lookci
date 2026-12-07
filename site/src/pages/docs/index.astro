@@ -17,6 +17,7 @@ npm install && npm run build && npm link
 
 cd ~/your-app
 lookci init        # writes lookci.yml
+# Set app.ios to your simulator build and flows to your Maestro files.
 lookci capture     # every takeScreenshot: <name> is a screen
 lookci accept      # you set the first baseline
 # … change UI …
@@ -30,7 +31,7 @@ const commands = [
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
   { cmd: "diff", args: "[--run <id>]", desc: "Compare with baselines", tag: "exit 1 on change" },
   { cmd: "review", args: "[--run <id>]", desc: "Write a local review.html" },
-  { cmd: "audit", args: "[--run <id>]", desc: "Labels, 44×44 pt targets, clipped, truncated", tag: "exit 1 on finding" },
+  { cmd: "audit", args: "[--run <id>]", desc: "Labels, 44×44 pt targets, likely truncated text", tag: "exit 1 on finding" },
   { cmd: "accept", args: "[--run <id>] [--screen a,b]", desc: "Promote a run to baseline", human: true },
   { cmd: "mcp", args: "", desc: "MCP server on stdio for agents" },
 ];

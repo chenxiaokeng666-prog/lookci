@@ -10,17 +10,18 @@ const { title, code, copy = code, class: cls = "" } = Astro.props;
 ---
 
 <div class={`code-frame rounded-xl overflow-hidden ${cls}`}>
-  <div class="h-10 pl-4 pr-1.5 flex items-center justify-between gap-3 border-b text-[11.5px] font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
+  <div class="min-h-11 pl-4 pr-1.5 flex items-center justify-between gap-3 border-b text-[11.5px] font-mono" style="border-color: var(--code-border); color: var(--code-muted);">
     <span class="truncate">{title}</span>
-    <button type="button" data-copy={copy} class="copy-btn shrink-0 h-7 px-2.5 rounded-md inline-flex items-center gap-1.5" aria-label={`Copy ${title}`}>
+    <button type="button" data-copy={copy} class="copy-btn shrink-0 min-h-11 px-2.5 rounded-md inline-flex items-center gap-1.5" aria-label={`Copy ${title}`}>
       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
       <span data-copy-label>Copy</span>
     </button>
   </div>
-  <pre class="m-0 p-4 sm:p-5 text-[12.5px] leading-[1.75] overflow-x-auto" style="color: var(--code-fg);"><code>{code ? code : <slot />}</code></pre>
+  <pre class="m-0 p-4 sm:p-5 text-[12.5px] leading-[1.75]" style="color: var(--code-fg);"><code>{code ? code : <slot />}</code></pre>
 </div>
 
 <style>
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .copy-btn {
     color: var(--code-muted);
   }

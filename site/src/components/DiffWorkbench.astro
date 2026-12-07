@@ -2,7 +2,7 @@
 // Hero demo built from real Journaly captures. The "PR" frame is the same screen with the stat grid
 // shifted 10px; the red overlay is the computed pixel diff between the two.
 const modes = [
-  { key: "swarm", label: "Swarm", hint: "4 agents, 1 capture", badge: "preview" },
+  { key: "swarm", label: "Swarm", hint: "4 checkers, 1 capture", badge: "preview" },
   { key: "slide", label: "Slide", hint: "Drag across the phone" },
   { key: "diff", label: "Diff", hint: "Only changed pixels" },
   { key: "mask", label: "Mask", hint: "Ignore live regions" },
@@ -11,10 +11,10 @@ const modes = [
 // Real defects on the PR capture, boxes in % of the 460×1000 frame (measured from the pixels).
 // b = where the comment bubble sits; s = where the cursor enters from.
 const agents = [
-  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” appears twice, stacked", fix: "− <Text>{account}</Text>", p: { kind: "fill", style: "--clip: inset(17.8% 34% 80.2% 34%);" } },
-  { key: "a11y", name: "A11y", color: "var(--diff-amber)", bg: "var(--diff-amber-bg)", x: 82, y: 55, w: 11.2, h: 4.8, sx: 110, sy: 40, b: "right: 5%; bottom: 45.8%;", finding: "Calendar target 36 pt, under 44", fix: "+ hitSlop={8}", p: { kind: "ring", style: "--from: scale(0.82);" } },
-  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: -12, sy: 100, b: "right: 5%; top: 66.8%;", finding: "Stats grid changed vs baseline", fix: "marginTop: 26 → 16", p: { kind: "img", style: "--clip: inset(64% 0 6.5% 0); --from: translateY(1%);" } },
-  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” 5 pt off its siblings", fix: "paddingLeft: 25 → 20", p: { kind: "img", style: "--clip: inset(93.5% 0 0 0); --from: translate(1.09%, 1%);" } },
+  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” appears twice", fix: "− <Text>{account}</Text>", p: { kind: "fill", style: "--clip: inset(17.8% 34% 80.2% 34%);" } },
+  { key: "a11y", name: "A11y", color: "var(--diff-amber)", bg: "var(--diff-amber-bg)", x: 82, y: 55, w: 11.2, h: 4.8, sx: 100, sy: 40, b: "right: 5%; bottom: 50%;", finding: "Calendar target 36 pt, under 44", fix: "+ hitSlop={8}", p: { kind: "ring", style: "--from: scale(0.82);" } },
+  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: 0, sy: 100, b: "right: 5%; bottom: 35.4%;", finding: "Stats grid changed vs baseline", fix: "marginTop: 26 → 16", p: { kind: "img", style: "--clip: inset(64% 0 6.5% 0); --from: translateY(1%);" } },
+  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” offset 5 pt", fix: "paddingLeft: 25 → 20", p: { kind: "img", style: "--clip: inset(93.5% 0 0 0); --from: translate(1.09%, 1%);" } },
 ];
 ---
 
@@ -27,6 +27,7 @@ const agents = [
         class="wb-mode"
         data-mode={m.key}
         aria-selected={i === 0 ? "true" : "false"}
+        tabindex={i === 0 ? 0 : -1}
         aria-controls="wb-screen"
       >
         <span class="wb-mode-head">
@@ -85,8 +86,8 @@ const agents = [
                 <span class="sw-avatar">{a.name[0]}</span>
                 <span class="sw-b-name">{a.name}</span>
                 <span class="sw-b-status">
-                  <span class="st-work"><span class="sw-spin"></span>Claude fixing</span>
-                  <span class="st-done">✓ Claude fixed</span>
+                  <span class="st-work"><span class="sw-spin"></span>Patch preview</span>
+                  <span class="st-done">Example fix</span>
                 </span>
               </div>
               <p class="sw-b-text">{a.finding}</p>
@@ -106,21 +107,18 @@ const agents = [
     <figcaption class="wb-caption wb-caption-default font-mono">
       <span>baseline</span>
       <span class="wb-caption-mid">performance</span>
-      <span>PR #142</span>
+      <span>Example PR</span>
     </figcaption>
     <figcaption class="wb-caption wb-caption-swarm font-mono">
-      <span>PR #142 · 1 capture</span>
-      <button type="button" class="wb-replay" data-sw-replay aria-label="Replay swarm review">
-        <svg width="9" height="10" viewBox="0 0 9 10" fill="currentColor" aria-hidden="true"><path d="M1 1.2v7.6L8 5 1 1.2z" /></svg>
-        <span>Replay</span>
-      </button>
+      <span>Example PR · 1 capture</span>
+      <button type="button" class="wb-replay" data-sw-playback>Pause demo</button>
     </figcaption>
   </figure>
 
   <ul class="wb-readout wb-readout-default" aria-label="Review result">
     <li data-for="diff">
       <span class="dot" style="background: var(--diff-red);"></span>
-      <span><b><span class="only-light">2.19%</span><span class="only-dark">2.14%</span></b> pixels changed</span>
+      <span>Changed pixels</span>
     </li>
     <li data-for="slide">
       <span class="dot" style="background: var(--diff-red);"></span>
@@ -130,17 +128,9 @@ const agents = [
       <span class="dot" style="background: var(--diff-mask);"></span>
       <span><b>Streak badge</b> masked</span>
     </li>
-    <li>
-      <span class="dot" style="background: var(--diff-amber);"></span>
-      <span><b>0</b> new a11y issues</span>
-    </li>
-    <li>
-      <span class="dot" style="background: var(--diff-green-dot);"></span>
-      <span><b>ask</b>, <b>trade</b> unchanged</span>
-    </li>
   </ul>
 
-  <ul class="wb-readout wb-readout-swarm" aria-label="Swarm agent findings">
+  <ul class="wb-readout wb-readout-swarm" aria-label="Swarm checker findings">
     {agents.map((a) => (
       <li data-sw-item={a.key} data-st="idle" style={`--c: ${a.color};`}>
         <button type="button" class="ro-row">
@@ -151,8 +141,8 @@ const agents = [
               <span class="ro-status">
                 <span class="st-idle">queued</span>
                 <span class="st-look">looking</span>
-                <span class="st-work">Claude fixing</span>
-                <span class="st-done">Claude fixed</span>
+                <span class="st-work">Patch preview</span>
+                <span class="st-done">Example fix</span>
               </span>
             </span>
             <span class="ro-finding">{a.finding}</span>
@@ -195,7 +185,7 @@ const agents = [
     flex-direction: column;
     align-items: flex-start;
     gap: 0.125rem;
-    min-height: 2.125rem;
+    min-height: 2.75rem;
     justify-content: center;
     padding: 0 0.75rem;
     border-radius: 0.5rem;
@@ -206,7 +196,6 @@ const agents = [
   }
   .wb-mode-head { display: inline-flex; align-items: center; gap: 0.375rem; }
   .wb-mode-badge {
-    display: none;
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 500;
@@ -214,7 +203,7 @@ const agents = [
     padding: 0.15rem 0.35rem;
     border-radius: 0.3rem;
     border: 1px solid var(--border-strong);
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
   }
   .wb-mode:hover { color: var(--fg); }
   .wb-mode[aria-selected="true"] {
@@ -226,7 +215,7 @@ const agents = [
   @media (min-width: 860px) {
     .wb-modes { flex-direction: column; padding: 4px; width: 13.5rem; }
     .wb-mode { padding: 0.625rem 0.875rem; }
-    .wb-mode-hint, .wb-mode-badge { display: block; }
+    .wb-mode-hint { display: block; }
   }
 
   .wb-phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.875rem; }
@@ -344,6 +333,10 @@ const agents = [
     transition: left 460ms cubic-bezier(0.65, 0, 0.35, 1), top 460ms cubic-bezier(0.65, 0, 0.35, 1), opacity 260ms ease 160ms;
   }
   [data-st="select"] .sw-cursor { opacity: 1; }
+  :is([data-sw="a11y"], [data-sw="pixels"]) .sw-cursor {
+    flex-direction: row-reverse;
+    transform: translateX(calc(-100% + 14px));
+  }
   .sw-arrow { display: block; flex: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.24)); }
   .sw-tag, .sw-pin, .sw-avatar, .ro-avatar {
     background-color: var(--c);
@@ -418,6 +411,7 @@ const agents = [
   }
   [data-st="pinned"] .sw-pin { opacity: 1; transform: none; }
   [data-mode="swarm"] [data-st="pinned"] .sw-pin { pointer-events: auto; cursor: pointer; }
+  .sw-pin::after { content: ""; position: absolute; inset: -14px; }
 
   /* status words: one visible per state */
   .st-idle, .st-look, .st-work, .st-done { display: none; align-items: center; gap: 0.3125rem; }
@@ -476,7 +470,7 @@ const agents = [
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    min-height: 1.75rem;
+    min-height: 2.75rem;
     padding: 0 0.625rem;
     border-radius: 999px;
     border: 1px solid var(--border-strong);
@@ -487,6 +481,9 @@ const agents = [
   }
   .wb-replay:hover { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 35%, transparent); }
   .wb-replay:active { transform: scale(0.96); }
+  @media (prefers-reduced-motion: reduce) {
+    .wb-replay { display: none; }
+  }
 
   .wb-readout {
     list-style: none;
@@ -522,7 +519,6 @@ const agents = [
     text-align: left;
     transition: background-color 180ms ease, opacity 220ms ease;
   }
-  .wb-readout-swarm li[data-st="idle"] .ro-row { opacity: 0.45; }
   .ro-row:hover, li[data-focus] .ro-row, li:is([data-st="comment"], [data-st="done"]) .ro-row { background-color: var(--surface-subtle); }
   .ro-avatar {
     flex: none;
@@ -537,7 +533,7 @@ const agents = [
   .ro-text { display: flex; flex-direction: column; gap: 0.0625rem; min-width: 0; flex: 1; line-height: 1.35; }
   .ro-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .ro-name { font-weight: 600; color: var(--fg); font-size: 13px; }
-  .ro-status { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); }
+  .ro-status { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); }
   .ro-finding { font-size: 13px; color: var(--fg-muted); }
   .wb-readout b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
   .wb[data-mode="slide"] li[data-for="slide"],
@@ -587,8 +583,9 @@ const agents = [
     let due = true;
     let visible = false;
     let hovering = false;
+    let paused = false;
     const tick = () => {
-      if (!due || root.dataset.mode !== "swarm" || !visible || hovering || document.hidden) return;
+      if (!due || paused || root.dataset.mode !== "swarm" || !visible || hovering || document.hidden) return;
       due = false;
       play();
     };
@@ -606,7 +603,24 @@ const agents = [
       hit.addEventListener("focus", () => setFocus(key));
       hit.addEventListener("blur", () => setFocus());
     }
-    root.querySelector("[data-sw-replay]")?.addEventListener("click", play);
+    const playback = root.querySelector<HTMLButtonElement>("[data-sw-playback]")!;
+    playback.addEventListener("click", () => {
+      paused = !paused;
+      playback.textContent = paused ? "Replay demo" : "Pause demo";
+      if (paused) finish();
+      else {
+        due = true;
+        tick();
+      }
+    });
+    if (reduce.matches) finish();
+    reduce.addEventListener("change", () => {
+      if (reduce.matches) finish();
+      else {
+        due = true;
+        tick();
+      }
+    });
 
     // Run only while the phone is on screen and the tab is visible.
     new IntersectionObserver((entries) => {
@@ -643,7 +657,11 @@ const agents = [
     const setMode = (mode: string) => {
       root.dataset.mode = mode;
       setFocus();
-      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === mode)));
+      tabs.forEach((t) => {
+        const selected = t.dataset.mode === mode;
+        t.setAttribute("aria-selected", String(selected));
+        t.tabIndex = selected ? 0 : -1;
+      });
       range.disabled = mode !== "slide";
       if (mode === "swarm") {
         due = true;
