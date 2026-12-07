@@ -119,6 +119,7 @@ export function openStore(root = ".lookci") {
      */
     async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
       const meta = await readRun(runId);
+      if (meta.complete === false) throw new Error(`Run ${meta.runId} did not finish capturing; capture again before accepting.`);
       const baseline = await store.baselineKeys(meta.fingerprintId);
       const inRun = (k: string) => Object.hasOwn(meta.screens, k);
       const chosen = keys ? keys.map((k) => check("screen", k)) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];

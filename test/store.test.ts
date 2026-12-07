@@ -131,3 +131,12 @@ test("a mask hides the whole subtree of the masked element", async () => {
   const r = await compareRun(store, { runId: await run(store, { home: { png: png(10, 10, W), tree: withBanner("Synced 2m ago") } }), masks: ["banner"] });
   assert.equal(r.results[0]?.status, "unchanged");
 });
+
+test("an unfinished run can't be accepted, so it never deletes baselines", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { a: plain(), b: plain() }));
+  const crashed = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(crashed, "a", { ...plain(), stable: true });
+  await assert.rejects(store.accept(crashed), /did not finish/);
+  assert.deepEqual(await store.baselineKeys((await store.readRun()).fingerprintId), ["a", "b"]);
+});
