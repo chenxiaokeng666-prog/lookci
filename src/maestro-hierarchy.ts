@@ -4,7 +4,7 @@
 import type { A11yNode, Frame } from "./a11y.ts";
 
 type RawNode = {
-  attributes?: Record<string, string | undefined>;
+  attributes?: Record<string, unknown>;
   children?: RawNode[];
   clickable?: boolean;
 };
@@ -18,12 +18,14 @@ function parseBounds(b: string | undefined): Frame {
 }
 
 function convert(raw: RawNode): A11yNode {
-  const a = raw.attributes ?? {};
-  const label = a.accessibilityText || a.text || a.title || undefined;
-  const node: A11yNode = { role: raw.clickable ? "button" : label ? "text" : "other", frame: parseBounds(a.bounds) };
+  const attr = raw.attributes ?? {};
+  const a = (k: string) => (typeof attr[k] === "string" && attr[k] ? attr[k] : undefined); // untrusted output: strings only
+  const label = a("accessibilityText") ?? a("text") ?? a("title");
+  const node: A11yNode = { role: raw.clickable === true ? "button" : label ? "text" : "other", frame: parseBounds(a("bounds")) };
   if (label) node.label = label;
-  if (a["resource-id"]) node.id = a["resource-id"];
-  if (a.value) node.value = a.value;
+  const id = a("resource-id"), value = a("value");
+  if (id) node.id = id;
+  if (value) node.value = value;
   if (raw.children?.length) node.children = raw.children.map(convert);
   return node;
 }

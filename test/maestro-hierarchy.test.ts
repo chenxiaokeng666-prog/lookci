@@ -44,3 +44,8 @@ test("an object with a wrongly shaped attributes or children field is not the tr
     assert.throws(() => fromMaestroHierarchy(log), /Could not read/, log);
   }
 });
+
+test("non-string attribute values are dropped, never stored on the tree", () => {
+  const n = fromMaestroHierarchy('{"attributes": {"text": 123, "resource-id": {}, "value": true, "bounds": ["[0,0][10,10]"]}, "children": []}');
+  assert.deepEqual(n, { role: "other", frame: { x: 0, y: 0, width: 0, height: 0 } });
+});
