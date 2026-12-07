@@ -29,13 +29,19 @@ function convert(raw: RawNode): A11yNode {
 }
 
 export function fromMaestroHierarchy(stdout: string): A11yNode {
-  // Maestro may log lines (with braces) around the JSON: try "{" from the front and "}" from the back.
-  // shortcut: quadratic on brace-heavy garbage; fine for one log line or two, revisit with the real S1 output.
-  for (let start = stdout.indexOf("{"); start >= 0; start = stdout.indexOf("{", start + 1)) {
-    for (let end = stdout.lastIndexOf("}"); end > start; end = stdout.lastIndexOf("}", end - 1)) {
+  // Maestro may log lines around the JSON: try objects that start and end on their own lines,
+  // and accept only a hierarchy-shaped root (a JSON log line is not the tree).
+  const starts = [...stdout.matchAll(/^\{/gm)].map((m) => m.index);
+  const ends = [...stdout.matchAll(/\}[ \t]*$/gm)].map((m) => m.index).reverse();
+  for (const start of starts) {
+    for (const end of ends.filter((e) => e > start)) {
+      let raw: unknown;
       try {
-        return convert(JSON.parse(stdout.slice(start, end + 1)) as RawNode);
-      } catch {}
+        raw = JSON.parse(stdout.slice(start, end + 1));
+      } catch {
+        continue;
+      }
+      if (typeof raw === "object" && raw !== null && ("attributes" in raw || "children" in raw)) return convert(raw as RawNode);
     }
   }
   throw new Error(`Could not read \`maestro hierarchy\` output: ${stdout.slice(0, 200)}`);

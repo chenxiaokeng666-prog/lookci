@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
-import { compareRun, openStore } from "../src/store.ts";
+import { auditRun, compareRun, openStore } from "../src/store.ts";
 import type { Fingerprint } from "../src/fingerprint.ts";
 import { png } from "./helpers.ts";
 
@@ -185,4 +185,17 @@ test("a size change removes a stale diff image and is reported", async () => {
   const again = await compareRun(store, { runId: r });
   assert.equal(again.results[0]?.sizeMismatch, true);
   await assert.rejects(readFile(join(store.root, "runs", r, "diffs", "a.png")));
+});
+
+test("run.json is a trust boundary: unsafe screen keys and unfinished runs are refused everywhere", async () => {
+  const store = await freshStore();
+  const r = await run(store, { a: plain() });
+  const file = join(store.root, "runs", r, "run.json");
+  const meta = JSON.parse(await readFile(file, "utf8"));
+  await writeFile(file, JSON.stringify({ ...meta, screens: { "../x": { stable: true } } }));
+  await assert.rejects(store.readRun(r), /Invalid screen/);
+  const crashed = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(crashed, "a", { ...plain(), stable: true });
+  await assert.rejects(auditRun(store, crashed), /did not finish/);
+  await assert.rejects(store.writeIntent(crashed, "a", "x"), /did not finish/);
 });

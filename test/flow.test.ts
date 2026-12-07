@@ -45,3 +45,8 @@ test("a trailing --- keeps the commands; more than header + commands is an error
   assert.equal(splitFlow("appId: x\n---\n- takeScreenshot: home\n---\n").segments.length, 1);
   assert.throws(() => splitFlow("appId: x\n---\n- takeScreenshot: a\n---\n- takeScreenshot: b\n"), /header/);
 });
+
+test("the document before --- must be a header mapping, not commands or a scalar", () => {
+  assert.throws(() => splitFlow("- takeScreenshot: a\n---\n- takeScreenshot: b\n"), /header/);
+  assert.throws(() => splitFlow("foo\n---\n- takeScreenshot: a\n"), /header/);
+});

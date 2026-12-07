@@ -49,12 +49,22 @@ export function openStore(root = ".lookci") {
     const id = runId ?? (await latestRunId());
     const file = join(runDir(id), "run.json");
     if (!(await exists(file))) throw new Error(`Unknown run ${JSON.stringify(id)}`);
-    return readJson<RunMeta>(file);
+    const meta = await readJson<RunMeta>(file);
+    Object.keys(meta.screens).forEach((k) => check("screen", k)); // run.json is on disk, editable: a trust boundary
+    return meta;
+  }
+
+  /** A run whose capture finished: the only kind that can be compared, audited, annotated or accepted. */
+  async function finishedRun(runId?: string): Promise<RunMeta> {
+    const meta = await readRun(runId);
+    if (meta.complete === false) throw new Error(`Run ${meta.runId} did not finish capturing; capture again.`);
+    return meta;
   }
 
   const store = {
     root,
     readRun,
+    finishedRun,
 
     async createRun(opts: { fingerprint: Fingerprint; partial: boolean }): Promise<string> {
       await mkdir(join(root, "runs"), { recursive: true });
@@ -118,8 +128,7 @@ export function openStore(root = ".lookci") {
      * a named key that is only in the baseline is removed.
      */
     async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
-      const meta = await readRun(runId);
-      if (meta.complete === false) throw new Error(`Run ${meta.runId} did not finish capturing; capture again before accepting.`);
+      const meta = await finishedRun(runId);
       if (keys?.length === 0) throw new Error("No screens given; omit --screen to accept the whole run");
       const baseline = await store.baselineKeys(meta.fingerprintId);
       const inRun = (k: string) => Object.hasOwn(meta.screens, k);
@@ -140,7 +149,7 @@ export function openStore(root = ".lookci") {
     },
 
     async writeIntent(runId: string | undefined, key: string, note: string): Promise<string> {
-      const meta = await readRun(runId);
+      const meta = await finishedRun(runId);
       if (!Object.hasOwn(meta.screens, check("screen", key))) throw new Error(`Run ${meta.runId} has no screen "${key}"`);
       const notes = await store.readIntent(meta.runId);
       notes[key] = note;
@@ -195,8 +204,7 @@ export async function compareRun(
   store: Store,
   opts: { runId?: string; masks?: string[]; tolerance?: number },
 ): Promise<{ run: RunMeta; results: ScreenResult[]; noBaselineFor?: string }> {
-  const run = await store.readRun(opts.runId);
-  if (run.complete === false) throw new Error(`Run ${run.runId} did not finish capturing; capture again.`);
+  const run = await store.finishedRun(opts.runId);
   const baseline = await store.baselineKeys(run.fingerprintId);
   const maskIds = new Set(opts.masks ?? []);
   const keys = [...new Set([...Object.keys(run.screens), ...(run.partial ? [] : baseline)])].sort();
@@ -226,7 +234,7 @@ export async function compareRun(
 }
 
 export async function auditRun(store: Store, runId?: string) {
-  const run = await store.readRun(runId);
+  const run = await store.finishedRun(runId);
   const screens = [];
   for (const screen of Object.keys(run.screens).sort()) {
     const tree = JSON.parse((await store.readScreen(run.runId, screen, "a11y")).toString("utf8")) as A11yNode;

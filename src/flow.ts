@@ -27,6 +27,8 @@ export function splitFlow(text: string): { segments: Segment[] } {
   const errors = docs.flatMap((d) => d.errors);
   if (errors.length) throw new Error(`Invalid flow YAML: ${errors[0]!.message}`);
   const parts: unknown[] = docs.map((d) => d.toJS()).filter((v) => v != null); // a trailing `---` adds an empty doc
+  const h = parts.length === 2 ? parts[0] : {};
+  if (typeof h !== "object" || h === null || Array.isArray(h)) throw new Error("Flow header before `---` must be a mapping (appId: …)");
   if (parts.length > 2) throw new Error("Flow must be one optional header, `---`, then a list of commands");
   const header = parts.length > 1 ? stringify(parts[0]) : "";
   const commands = parts.at(-1) ?? [];

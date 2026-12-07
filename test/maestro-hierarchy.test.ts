@@ -30,3 +30,9 @@ test("log lines with braces before the JSON and text after it are ignored", () =
   assert.equal(t.label, "Hi");
   assert.equal(t.frame.height, 20);
 });
+
+test("a JSON log line before the tree is not mistaken for the tree; truncated output is an error", () => {
+  const json = JSON.stringify({ attributes: { text: "Hi" }, children: [] }, null, 2);
+  assert.equal(fromMaestroHierarchy(`{"level":"info"}\nConfig: {}\n${json}\n`).label, "Hi");
+  assert.throws(() => fromMaestroHierarchy(json.slice(0, -2)), /maestro hierarchy/);
+});
