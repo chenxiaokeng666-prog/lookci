@@ -1,0 +1,118 @@
+// MCP server (docs/05-spec.md §4). Five M1 tools; `pr_status` arrives with the portal (M2).
+// There is no accept/approve tool, ever (D3, D11): baselines change only by a human.
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import type { Config } from "./config.ts";
+import { formatAudit, formatDiff } from "./report.ts";
+import { auditRun, compareRun, type Store } from "./store.ts";
+
+export type CaptureRequest = { screens?: string[]; affectedSince?: string };
+export type CaptureSummary = { runId: string; screens: { key: string; stable: boolean }[]; note?: string };
+
+export type ServerDeps = {
+  store: Store;
+  getConfig: () => Promise<Config | undefined>;
+  capture: (req: CaptureRequest) => Promise<CaptureSummary>;
+};
+
+type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError?: boolean };
+
+const text = (t: string): ToolResult => ({ content: [{ type: "text", text: t }] });
+
+/** Tool failures are results the agent can read, not protocol errors. */
+const guard = <A>(fn: (args: A) => Promise<ToolResult>) => async (args: A): Promise<ToolResult> => {
+  try {
+    return await fn(args);
+  } catch (e) {
+    return { ...text(e instanceof Error ? e.message : String(e)), isError: true };
+  }
+};
+
+export async function diffText(store: Store, config: Config | undefined, runId?: string): Promise<{ text: string; changed: boolean }> {
+  const r = await compareRun(store, { runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
+  return {
+    text: `run ${r.run.runId}\n${formatDiff(r.results, r.noBaselineFor ? { noBaselineFor: r.noBaselineFor } : {})}`,
+    changed: r.results.some((x) => x.status !== "unchanged"),
+  };
+}
+
+export function captureText(s: CaptureSummary): string {
+  const unstable = s.screens.filter((x) => !x.stable).map((x) => x.key);
+  return [
+    `run ${s.runId}: captured ${s.screens.length} screen(s)${s.screens.length ? `: ${s.screens.map((x) => x.key).join(", ")}` : ""}`,
+    ...(unstable.length ? [`⚠ never settled: ${unstable.join(", ")}`] : []),
+    ...(s.note ? [s.note] : []),
+    "Next: call `diff`.",
+  ].join("\n");
+}
+
+export function createServer(deps: ServerDeps): McpServer {
+  const { store } = deps;
+  const server = new McpServer({ name: "lookci", version: "0.0.1" });
+  const runId = z.string().optional().describe("Run id; default is the latest run");
+
+  server.registerTool(
+    "capture",
+    {
+      description:
+        "Capture app screens on the iOS simulator (runs the project's Maestro flows with deterministic settings). Call after changing UI, before `diff`. Prefer `affectedSince` (a git ref) or `screens` to keep it fast.",
+      inputSchema: {
+        screens: z.array(z.string()).optional().describe("Only these screen names"),
+        affectedSince: z.string().optional().describe("Git ref; capture screens mapped to files changed since it (lookci.yml `affected`)"),
+      },
+    },
+    guard(async (args) => text(captureText(await deps.capture(args)))),
+  );
+
+  server.registerTool(
+    "diff",
+    {
+      description:
+        "Compare a run with the accepted baselines. Returns text: per screen unchanged / CHANGED (pixel % + semantic accessibility changes) / NEW / MISSING. Fix unintended changes; explain intended ones with `explain_intent`.",
+      inputSchema: { runId },
+    },
+    guard(async (args) => text((await diffText(store, await deps.getConfig(), args.runId)).text)),
+  );
+
+  server.registerTool(
+    "screen",
+    {
+      description: "Fetch one screen as a PNG (current, baseline, or the diff image) or its accessibility tree as JSON (a11y).",
+      inputSchema: {
+        screen: z.string(),
+        kind: z.enum(["current", "baseline", "diff", "a11y"]),
+        runId,
+      },
+    },
+    guard(async (args) => {
+      const data = await store.readScreen(args.runId, args.screen, args.kind);
+      return args.kind === "a11y"
+        ? text(data.toString("utf8"))
+        : { content: [{ type: "image", data: data.toString("base64"), mimeType: "image/png" }] };
+    }),
+  );
+
+  server.registerTool(
+    "audit",
+    {
+      description: "Deterministic accessibility audit of a run: missing labels, touch targets under 44×44 pt, truncated text.",
+      inputSchema: { runId },
+    },
+    guard(async (args) => text(formatAudit((await auditRun(store, args.runId)).screens))),
+  );
+
+  server.registerTool(
+    "explain_intent",
+    {
+      description:
+        "Record why a screen changed on purpose. The note is shown to the human reviewer. This does NOT accept the change; only a human can.",
+      inputSchema: { screen: z.string(), note: z.string().min(1).max(2000), runId },
+    },
+    guard(async (args) => {
+      const id = await store.writeIntent(args.runId, args.screen, args.note);
+      return text(`Noted for "${args.screen}" in run ${id}. A human reviews and accepts.`);
+    }),
+  );
+
+  return server;
+}

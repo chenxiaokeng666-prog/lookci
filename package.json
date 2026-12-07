@@ -1,0 +1,48 @@
+{
+  "name": "lookci",
+  "version": "0.0.1",
+  "description": "Deterministic visual review for real mobile app screens. Runs on your Mac, any stack. Your coding agent checks every screen before you do.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "lookci": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "examples"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ychetra/lookci.git"
+  },
+  "keywords": [
+    "visual-testing",
+    "screenshot-testing",
+    "ios",
+    "react-native",
+    "maestro",
+    "mcp",
+    "ai-agents"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "^7.0.2"
+  }
+}

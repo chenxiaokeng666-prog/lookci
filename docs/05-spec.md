@@ -1,0 +1,144 @@
+# 05 — lookci v2 Spec (M1 detail, M2 shape)
+
+> Signed off 2026-12-07 (owner: "do it for me"). Traces to `02-decision-log.md`. **M1 = local OSS (CLI + MCP)** is specified in full; M2 (portal) sections fix the shape so M1 doesn't paint us into a corner.
+
+## 1. Baseline resolution (D8)
+
+### 1.1 Identity
+
+- A **capture** = `(app, platform, fingerprintId, screen, appearance) → png + a11y tree`.
+- Screen key = `<takeScreenshot name>` or `<name>@dark` when more than one appearance is captured.
+- **Approvals are content-addressed:** an approval is `(app, fingerprintId, screenKey, pngSha256)`. It never refers to a commit. This is what makes rebases, squash merges and force-pushes free: same pixels → same hash → still approved.
+
+### 1.2 Local mode (M1)
+
+| Path | Holds |
+|---|---|
+| `.lookci/runs/<runId>/` | `run.json` (fingerprint, appearances, screens, createdAt), `<screen>.png`, `<screen>.a11y.json`, `intent.json` |
+| `.lookci/baselines/<fingerprintId>/` | accepted `<screen>.png` + `.a11y.json` |
+
+- Baseline = whatever is in `baselines/<current fingerprintId>/`.
+- Only `lookci accept` (a human CLI command) writes baselines. No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept`; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
+- `.lookci/runs/` is gitignored; `.lookci/baselines/` is gitignored in M1 too (M2 moves baselines to the portal; teams who want them in git can un-ignore).
+
+### 1.3 Portal mode (M2)
+
+- **PR run** at head `H`, base branch `B`: baseline = latest *accepted* run on `B` whose commit is the merge-base `M = merge-base(B, H)` or its nearest first-parent ancestor with a run (search ≤ 50 commits; none → "no baseline", check = neutral).
+- **Stacked PR** (base is another feature branch): same rule; `B`'s pending approvals count as accepted for the child.
+- **Promotion:** every push to the default branch runs capture. A screen there is auto-accepted if its hash equals the previous baseline **or** an approved hash from the PR that produced the commit (GitHub `pull_request.closed` + `merged` gives the merge commit). Anything else is marked *unreviewed on main* and shows in the portal.
+- **Fingerprint change** (new Xcode/iOS): no baseline for the new `fingerprintId` → check = neutral "re-baseline needed" (never a red failure). One PR accepts the whole new set.
+
+## 2. Determinism rules (D9) — iOS mechanics
+
+| # | Rule | Mechanism | Status |
+|---|---|---|---|
+| 1 | Status bar | `xcrun simctl status_bar <udid> override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100` | Implemented |
+| 2 | Locale / appearance | `simctl spawn <udid> defaults write -g AppleLanguages -array <lang>` + `AppleLocale -string <locale>`; `simctl ui <udid> appearance light\|dark` | Implemented; locale effect to verify (S1) |
+| 2b | Timezone | No simulator-level switch known | **Deferred to S1**, not in config |
+| 3 | Animations | `ReduceMotionEnabled` via `simctl spawn defaults write com.apple.Accessibility`; flows should `waitForAnimationToEnd` before each `takeScreenshot` | Implemented; effect to verify (S1) |
+| 4 | Keyboard | Flow author adds `hideKeyboard`; `lookci` warns when a segment's last input command isn't followed by it | Lint: M1.1 |
+| 5 | Settle | lookci takes `simctl io screenshot` every 250 ms until 2 consecutive frames match (masks applied), max 8 tries; never-stable → screen marked `unstable` | Implemented |
+| 6 | Fingerprint | `{platform, device, runtime, xcode, macos, arch}` → sha256 → 12-char `fingerprintId`; baselines are stored per id so cross-fingerprint compares can't happen | Implemented |
+| 7 | Masks | `determinism.masks: [accessibilityId]` → element frame (points) × image scale → rect painted identically in both images before diffing | Implemented |
+| 8 | 3-sample | Re-run flows owning changed screens 2 more times; a screen whose samples differ from each other = `flaky`, not `changed` | **M1.1** (settle `unstable` flag covers part of it today) |
+
+## 3. Semantic diff format (D3, D11)
+
+### 3.1 Normalized tree (platform-neutral)
+
+```ts
+type A11yNode = {
+  role: string;          // lowercase: button, text, image, textfield, switch, link, tab, cell, other…
+  label?: string;        // what a screen reader says
+  id?: string;           // accessibilityIdentifier / resource-id / testID
+  value?: string;
+  frame: { x: number; y: number; width: number; height: number }; // points
+  children?: A11yNode[];
+};
+```
+
+Platform adapters (Maestro hierarchy on iOS after S1; Android in v2.1) map into this. The diff engine never sees raw platform trees.
+
+### 3.2 Matching
+
+Flatten to *meaningful* elements (has `label`, `id` or `value`, or an interactive role). Match in passes; each element matches at most once:
+
+1. same `id` →
+2. same `(role, label)`, in document order →
+3. same `role`, frame centers ≤ 24 pt apart.
+
+Unmatched before = **removed**, unmatched after = **added**. Matched pairs report changed fields: `role`, `label`, `value`, `frame` (> 2 pt move or resize).
+
+### 3.3 Text output (what agents read)
+
+```
+settings  CHANGED  pixels 3.20%  (2 semantic)
+  ~ button "Save" → "Submit"  [id save]
+  - text "Last synced 2m ago"
+  ↕ 6 elements shifted (0, +44)
+profile   unchanged
+onboarding-2  NEW (no baseline)
+```
+
+- Moves with the same `(dx, dy)` affecting ≥ 3 elements collapse into one `↕` line (a banner pushing a list down is one change, not twenty).
+- Images are never inline in `diff` output; agents fetch them with the `screen` tool.
+
+### 3.4 Audit rules (deterministic, no LLM)
+
+| Rule | Fires when |
+|---|---|
+| `missing-label` | interactive element with no label (and no value for text fields) |
+| `small-target` | interactive element smaller than 44×44 pt (iOS; 48 dp on Android) |
+| `truncated` | label ends with `…` or `...` |
+
+Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menuitem, cell`.
+
+## 4. MCP tools (D11)
+
+Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__lookci__diff`).
+
+| Tool | Input | Output | Ships |
+|---|---|---|---|
+| `capture` | `{ screens?: string[], affectedSince?: string }` | run id + per-screen settle status | M1 |
+| `diff` | `{ runId?: string }` (default: latest run) | §3.3 text | M1 |
+| `screen` | `{ screen: string, kind: "current" \| "baseline" \| "diff" \| "a11y", runId? }` | PNG image content, or tree JSON | M1 |
+| `audit` | `{ runId? }` | §3.4 findings as text | M1 |
+| `explain_intent` | `{ screen: string, note: string, runId? }` | ack; note stored in `intent.json`, shown in review HTML and later the PR | M1 |
+| `pr_status` | `{ pr: number }` | portal check state + reviewer comments | **M2** (no stub in M1: dead tools waste agent tokens) |
+
+No `accept`/`approve` tool, ever.
+
+## 5. GitHub App + check runs (M2, D12)
+
+- **Permissions:** `checks: write`, `pull_requests: read`, `contents: read`, `metadata: read`. Optional `pull_requests: write` for one summary comment (off by default).
+- **Check conclusions:**
+
+| State | Conclusion |
+|---|---|
+| No changes, or every change approved | `success` |
+| Changes awaiting review | `action_required` (link to portal) |
+| No baseline / fingerprint changed | `neutral` ("re-baseline needed") |
+| Capture error (app crash, flow failure) | `failure` with the failing segment's log |
+
+## 6. Self-host packaging (M2, D12)
+
+- One image `ghcr.io/ychetra/lookci-portal`, env: `DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `PUBLIC_URL`.
+- `docker-compose.yml`: portal + `postgres:17` + an S3-compatible store. ⚠️ MinIO is AGPL; offer SeaweedFS/Garage as alternatives in docs and let teams point at real S3/R2.
+- Migrations run on boot. Images content-addressed (`sha256` keys) → dedupe across runs.
+
+## 7. M1 repo layout
+
+```
+src/a11y.ts        normalized tree, diffA11y, auditA11y        (pure)
+src/pixel.ts       PNG diff with masks                          (pure)
+src/report.ts      §3.3 text                                    (pure)
+src/config.ts      lookci.yml parse + validation                (trust boundary)
+src/fingerprint.ts fingerprint + id                             (pure)
+src/flow.ts        split Maestro flow at takeScreenshot         (pure)
+src/ios.ts         simctl argv builders + device pick           (pure)
+src/settle.ts      settle loop                                  (pure, injected camera)
+src/store.ts       .lookci runs/baselines, compare              (fs)
+src/capture.ts     orchestration: simctl + maestro              (needs Mac; verified in S1)
+src/mcp.ts         MCP server
+src/cli.ts         CLI
+```

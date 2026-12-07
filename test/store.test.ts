@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { A11yNode } from "../src/a11y.ts";
+import { compareRun, openStore } from "../src/store.ts";
+import type { Fingerprint } from "../src/fingerprint.ts";
+import { png } from "./helpers.ts";
+
+const fp: Fingerprint = { platform: "ios", device: "iPhone 16", runtime: "iOS 18.2", xcode: "16.2", macos: "15.2", arch: "arm64" };
+const W: [number, number, number] = [255, 255, 255];
+// 10x10 pt screen rendered at 1x; "clock" sits at (0,0) 4x4
+const tree = (label: string, clock = "12:00"): A11yNode => ({
+  role: "other", frame: { x: 0, y: 0, width: 10, height: 10 },
+  children: [
+    { role: "button", label, id: "save", frame: { x: 5, y: 5, width: 5, height: 5 } },
+    { role: "text", label: clock, id: "clock", frame: { x: 0, y: 0, width: 4, height: 4 } },
+  ],
+});
+
+async function freshStore() {
+  return openStore(join(await mkdtemp(join(tmpdir(), "lookci-")), ".lookci"));
+}
+
+async function run(store: Awaited<ReturnType<typeof freshStore>>, screens: Record<string, { png: Buffer; tree: A11yNode }>, partial = false) {
+  const runId = await store.createRun({ fingerprint: fp, partial });
+  for (const [key, s] of Object.entries(screens)) await store.writeScreen(runId, key, { ...s, stable: true });
+  return runId;
+}
+
+test("first run: everything is new and the fingerprint has no baselines", async () => {
+  const store = await freshStore();
+  const runId = await run(store, { home: { png: png(10, 10, W), tree: tree("Save") } });
+  const r = await compareRun(store, { runId });
+  assert.equal(r.noBaselineFor?.length, 12);
+  assert.deepEqual(r.results.map((x) => [x.screen, x.status]), [["home", "new"]]);
+});
+
+test("after accept: unchanged, changed (pixels + semantic), masked noise ignored, missing", async () => {
+  const store = await freshStore();
+  const first = await run(store, {
+    home: { png: png(10, 10, W), tree: tree("Save") },
+    profile: { png: png(10, 10, W), tree: tree("Save") },
+    gone: { png: png(10, 10, W), tree: tree("Save") },
+  });
+  assert.deepEqual(await store.accept(first), ["gone", "home", "profile"]);
+
+  const second = await run(store, {
+    home: { png: png(10, 10, W, [{ x: 5, y: 5, w: 5, h: 5, rgb: [0, 0, 0] }]), tree: tree("Submit") },
+    profile: { png: png(10, 10, W, [{ x: 0, y: 0, w: 4, h: 4, rgb: [0, 0, 0] }]), tree: tree("Save", "12:01") }, // clock pixels + label only
+  });
+  const r = await compareRun(store, { runId: second, masks: ["clock"] });
+  assert.equal(r.noBaselineFor, undefined);
+  assert.deepEqual(r.results.map((x) => [x.screen, x.status]), [["gone", "missing"], ["home", "changed"], ["profile", "unchanged"]]);
+  const home = r.results.find((x) => x.screen === "home")!;
+  assert.equal(home.pixelRatio, 0.25);
+  assert.equal(home.changes[0]?.kind, "changed");
+  assert.ok((await store.readScreen(second, "home", "diff")).length > 0, "diff image written");
+});
+
+test("partial runs never report missing screens; latest run is the default", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { a: { png: png(10, 10, W), tree: tree("Save") }, b: { png: png(10, 10, W), tree: tree("Save") } }));
+  await run(store, { a: { png: png(10, 10, W), tree: tree("Save") } }, true);
+  const r = await compareRun(store, {});
+  assert.deepEqual(r.results.map((x) => [x.screen, x.status]), [["a", "unchanged"]]);
+});
+
+test("store rejects unsafe screen keys and unknown run ids", async () => {
+  const store = await freshStore();
+  const runId = await run(store, {});
+  await assert.rejects(store.writeScreen(runId, "../x", { png: png(1, 1, W), tree: tree("x"), stable: true }), /screen/);
+  await assert.rejects(store.readRun("../../etc"), /run/);
+});
+
+test("intent notes are stored per screen", async () => {
+  const store = await freshStore();
+  const runId = await run(store, { home: { png: png(10, 10, W), tree: tree("Save") } });
+  await store.writeIntent(runId, "home", "Renamed Save to Submit per design");
+  assert.deepEqual(await store.readIntent(runId), { home: "Renamed Save to Submit per design" });
+});

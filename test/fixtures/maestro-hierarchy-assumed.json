@@ -1,0 +1,21 @@
+{
+  "_comment": "ASSUMED shape, written before spike S1. Replace with real `maestro hierarchy` output from journaly (docs/04-spike-s1-a11y-capture.md).",
+  "attributes": { "bounds": "[0,0][390,844]" },
+  "children": [
+    {
+      "attributes": { "accessibilityText": "Settings", "bounds": "[16,60][200,100]", "resource-id": "" },
+      "children": []
+    },
+    {
+      "attributes": { "accessibilityText": "Save", "resource-id": "save", "bounds": "[300,60][374,104]" },
+      "clickable": true,
+      "children": []
+    },
+    {
+      "attributes": { "text": "", "bounds": "[0,120][390,600]" },
+      "children": [
+        { "attributes": { "text": "Email", "value": "a@b.co", "bounds": "[16,140][374,184]" }, "children": [] }
+      ]
+    }
+  ]
+}

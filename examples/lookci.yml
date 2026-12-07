@@ -1,0 +1,17 @@
+# lookci.yml (docs/05-spec.md)
+version: 1
+app:
+  ios: build/Build/Products/Debug-iphonesimulator/MyApp.app  # built by your existing CI; lookci never builds
+flows: .maestro/            # a flow file or a folder; each `takeScreenshot: <name>` is a screen
+device:
+  ios:
+    name: iPhone 16
+    # runtime: iOS 18.2      # default: newest installed
+determinism:
+  locale: en_US
+  appearance: [light, dark]  # dark screens are stored as <name>@dark
+  reduceMotion: true
+  masks: []                  # accessibilityIdentifiers painted out before diffing, e.g. [last-synced-label]
+  tolerance: 0               # fraction of pixels allowed to differ (max 0.1)
+affected:                    # `lookci capture --affected <ref>` captures only these
+  "src/screens/Settings/**": [settings, settings-edit]
