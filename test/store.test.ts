@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
-import { auditRun, compareRun, openStore } from "../src/store.ts";
+import { auditRun, compareRun, maskRects, openStore } from "../src/store.ts";
 import type { Fingerprint } from "../src/fingerprint.ts";
 import { png } from "./helpers.ts";
 
@@ -223,4 +223,19 @@ test("run.json fields are validated: runId must match its folder, ids are string
   }
   await writeFile(file, "null");
   await assert.rejects(store.readRun(r), /run\.json/);
+});
+
+test("maskRects falls back to max descendant width when root frame is empty (0x0)", () => {
+  const zeroRoot: A11yNode = {
+    role: "other",
+    frame: { x: 0, y: 0, width: 0, height: 0 },
+    children: [
+      {
+        role: "other",
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        children: [{ role: "text", id: "ts", label: "12:00", frame: { x: 16, y: 20, width: 100, height: 30 } }],
+      },
+    ],
+  };
+  assert.deepEqual(maskRects(zeroRoot, new Set(["ts"]), 1170), [{ x: 48, y: 60, width: 300, height: 90 }]);
 });

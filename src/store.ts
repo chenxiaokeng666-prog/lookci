@@ -182,9 +182,14 @@ export function openStore(root = ".lookci") {
 
 export type Store = ReturnType<typeof openStore>;
 
-/** Frames (in image pixels) of masked accessibility ids. Scale = image width / root frame width in points. */
+/** Frames (in image pixels) of masked accessibility ids. Scale = image width / screen width in points. */
 export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number): Frame[] {
-  const scale = tree.frame.width > 0 ? imageWidth / tree.frame.width : 1;
+  let screenWidth = tree.frame.width;
+  if (screenWidth <= 0) {
+    const maxW = (n: A11yNode): number => Math.max(n.frame.width, ...(n.children?.map(maxW) ?? [0]));
+    screenWidth = maxW(tree);
+  }
+  const scale = screenWidth > 0 ? imageWidth / screenWidth : 1;
   const out: Frame[] = [];
   const walk = (n: A11yNode) => {
     if (n.id && ids.has(n.id)) {

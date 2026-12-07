@@ -21,11 +21,12 @@
 | D12 | 2026-12-07 | **Portal = one Docker image; needs only Postgres + S3-compatible storage + GitHub App.** Hosted: Supabase/Neon Postgres + Cloudflare R2 + one container host. Self-host: `docker compose` (Postgres + MinIO or any S3). Auth via GitHub App OAuth. | Self-host must be one command; avoid requiring the whole Supabase stack. | — |
 | D13 | 2026-12-07 | **Stage-2 supplier = Blacksmith (M4), chosen only when D5 trigger fires.** Runners are interchangeable: anything that runs `lookci capture`. Stage-3 trigger: managed Mac spend > $150/mo × 2 months AND MRR ≥ $1,500. | Cheapest M4 + flex discount; no lock-in. | Price change > 25%. |
 | D14 | 2026-12-07 | **Launch order:** (1) OSS CLI + MCP + determinism + local diff, no account, 3 demo videos on owner's apps → (2) hosted portal + GitHub check for 5 design partners only → (3) charge $49 once ≥ 3 keep the check required. | Stars/job signal in weeks at $0 hosting; paid only after proof. | — |
+| D15 | 2026-12-07 | **Spike S1 winner = Option A over persistent `maestro mcp` stdio (`run` + `inspect_screen`).** Strip iOS status-bar sibling windows from the hierarchy; derive root frame from the app child when Maestro emits `[0,0][0,0]`. | Keeps one JVM + one XCTest driver warm: 5 segmented screens + 5 hierarchy dumps ran in **35.2 s vs 44.1 s** for a single `maestro test` (**0.80×**, well under the 2× bar); `inspect_screen` takes **121–147 ms** (7 KB compact JSON) vs **13.2 s** (168 KB) via CLI subprocess. App state survived 5/5 segments; end-to-end 5-screen diff hit **0 changed pixels, 0 semantic diffs** with a masked live timestamp. | Maestro breaks `maestro mcp` tool schemas → fall back to CLI or Option B; or full iOS `button`/`switch` roles needed for audit → add XCUITest role supplement in M1.1 (Maestro 2.13.0 omits `elementType`/`clickable` on iOS). |
 
-## Spikes (verify before spec freeze)
+## Spikes
 
-- **S1 — a11y tree at screenshot instant.** Maestro docs confirm `takeScreenshot` writes PNGs to the flow's artifact bundle; I found **no documented mid-flow hierarchy export.** Options: (a) a Maestro hook/fork if it exists, (b) lookci runs the flow segment-by-segment and calls `maestro hierarchy` / XCUITest accessibility snapshot between segments, (c) read hierarchy directly via `xcrun simctl` + XCTest runner. Pick after a 1-day spike on journaly. Sources: https://docs.maestro.dev/api-reference/commands/takescreenshot · https://docs.maestro.dev/reference/commands-available
+- **S1 — a11y tree at screenshot instant:** ✅ **RESOLVED (D15).** Full measurements and verified checkboxes in `04-spike-s1-a11y-capture.md`. Real fixtures committed in `test/fixtures/`.
 
 ## Open (next rounds)
 
-- None blocking. Deferred: paid-feature naming (marketing, not design) · v1 salvage (D7, needs v1 code on this Mac) · spike S1.
+- None blocking M1. Deferred: paid-feature naming (marketing, not design) · v1 salvage (D7, needs v1 code on this Mac) · 50-run flake gate on owner's apps (journaly/pocketify/daytella) once Journaly's Expo 58 simulator native module issue is resolved.

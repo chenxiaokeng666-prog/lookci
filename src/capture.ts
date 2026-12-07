@@ -1,18 +1,18 @@
-// Capture orchestration (docs/04 option A): per segment, run it with Maestro, settle, then
-// keep the screenshot + accessibility tree. Needs a Mac with Xcode + Maestro; tested with a fake exec.
-// shortcut: CLI names/flags (`maestro --device`, `maestro hierarchy`) are unverified until spike S1.
+// Capture orchestration (D15: Option A over persistent `maestro mcp` session):
+// per segment, run it via Maestro MCP, settle via `simctl io screenshot`, then dump `inspect_screen`.
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { arch } from "node:os";
 import { join, resolve } from "node:path";
 import { affectedScreens, type Config } from "./config.ts";
+import { splitFlow, type Segment } from "./flow.ts";
 import { determinismCommands, pickDevice, type SimList } from "./ios.ts";
+import { openMaestroSession, type OpenMaestro } from "./maestro.ts";
 import { fromMaestroHierarchy } from "./maestro-hierarchy.ts";
 import type { CaptureRequest, CaptureSummary } from "./mcp.ts";
 import { samePixels } from "./pixel.ts";
 import { settle } from "./settle.ts";
 import { maskRects, pngWidth, type Store } from "./store.ts";
-import { splitFlow, type Segment } from "./flow.ts";
 
 export type Exec = (cmd: string, args: string[]) => Promise<string>;
 
@@ -38,10 +38,10 @@ async function changedSince(exec: Exec, cwd: string, ref: string): Promise<strin
 }
 
 export async function capture(
-  deps: { config: Config; store: Store; exec?: Exec; cwd?: string },
+  deps: { config: Config; store: Store; exec?: Exec; openMaestro?: OpenMaestro; cwd?: string },
   req: CaptureRequest,
 ): Promise<CaptureSummary> {
-  const { config, store, exec = realExec, cwd = process.cwd() } = deps;
+  const { config, store, exec = realExec, openMaestro = openMaestroSession, cwd = process.cwd() } = deps;
   const flows: { file: string; segments: Segment[] }[] = [];
   for (const file of await flowFiles(resolve(cwd, config.flows))) {
     flows.push({ file, segments: splitFlow(await readFile(file, "utf8")).segments });
@@ -85,38 +85,41 @@ export async function capture(
   await mkdir(work, { recursive: true });
   const shotFile = join(work, "shot.png");
   const maskIds = new Set(config.determinism.masks);
-  const hierarchy = async () => fromMaestroHierarchy(await exec("maestro", ["--device", udid, "hierarchy"]));
   const { appearance } = config.determinism;
   const screens: CaptureSummary["screens"] = [];
 
-  for (const look of appearance) {
-    for (const argv of determinismCommands(udid, { appearance: look, locale: config.determinism.locale, reduceMotion: config.determinism.reduceMotion })) {
-      await exec("xcrun", ["simctl", ...argv]);
-    }
-    for (const flow of flows) {
-      const last = flow.segments.findLastIndex((s) => !wanted || wanted.has(s.screen));
-      for (const seg of flow.segments.slice(0, last + 1)) {
-        if (seg.commandCount > 0) {
-          // shortcut: segment files live in the run dir, so flow-relative paths (runFlow: file, addMedia) break; fix with S1.
-          const segFile = join(work, `${seg.screen}.yaml`);
-          await writeFile(segFile, seg.yaml);
-          await exec("maestro", ["--device", udid, "test", segFile]);
+  const maestro = await openMaestro(udid, { cwd });
+  try {
+    const hierarchy = async () => fromMaestroHierarchy(await maestro.hierarchy());
+    for (const look of appearance) {
+      for (const argv of determinismCommands(udid, { appearance: look, locale: config.determinism.locale, reduceMotion: config.determinism.reduceMotion })) {
+        await exec("xcrun", ["simctl", ...argv]);
+      }
+      for (const flow of flows) {
+        const last = flow.segments.findLastIndex((s) => !wanted || wanted.has(s.screen));
+        for (const seg of flow.segments.slice(0, last + 1)) {
+          if (seg.commandCount > 0) {
+            await writeFile(join(work, `${seg.screen}.yaml`), seg.yaml);
+            await maestro.run(seg.yaml);
+          }
+          if (wanted && !wanted.has(seg.screen)) continue;
+          // Only dump a pre-settle hierarchy when masks are configured; saves a round-trip otherwise.
+          const before = maskIds.size > 0 ? await hierarchy() : undefined;
+          const { png, stable } = await settle({
+            shoot: async () => {
+              await exec("xcrun", ["simctl", "io", udid, "screenshot", shotFile]);
+              return readFile(shotFile);
+            },
+            same: (a, b) => samePixels(a, b, before ? maskRects(before, maskIds, pngWidth(a)) : []),
+          });
+          const key = appearance.length > 1 && look !== "light" ? `${seg.screen}@${look}` : seg.screen;
+          await store.writeScreen(runId, key, { png, tree: await hierarchy(), stable });
+          screens.push({ key, stable });
         }
-        if (wanted && !wanted.has(seg.screen)) continue;
-        // shortcut: masks come from a tree dumped before settling; a mask that moves while settling is missed.
-        const before = await hierarchy();
-        const { png, stable } = await settle({
-          shoot: async () => {
-            await exec("xcrun", ["simctl", "io", udid, "screenshot", shotFile]);
-            return readFile(shotFile);
-          },
-          same: (a, b) => samePixels(a, b, maskRects(before, maskIds, pngWidth(a))),
-        });
-        const key = appearance.length > 1 && look !== "light" ? `${seg.screen}@${look}` : seg.screen;
-        await store.writeScreen(runId, key, { png, tree: await hierarchy(), stable });
-        screens.push({ key, stable });
       }
     }
+  } finally {
+    await maestro.close();
   }
   await store.finishRun(runId);
   return { runId, screens };

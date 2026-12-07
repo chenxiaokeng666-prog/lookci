@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { capture, type Exec } from "../src/capture.ts";
 import { parseConfig } from "../src/config.ts";
+import type { OpenMaestro } from "../src/maestro.ts";
 import { openStore } from "../src/store.ts";
 import { png } from "./helpers.ts";
 
@@ -13,11 +14,15 @@ const simList = {
     "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [{ udid: "U1", name: "iPhone 16", state: "Shutdown", isAvailable: true }],
   },
 };
-const hierarchy = JSON.stringify({ attributes: { bounds: "[0,0][10,10]" }, children: [] });
+const hierarchy = JSON.stringify({
+  ui_schema: { platform: "ios" },
+  elements: [{ b: "[0,0][10,10]", a11y: "App", c: [] }],
+});
 
-/** Fake Mac: records every command and answers like simctl / maestro / git would. */
-function fakeMac(changedFiles = "") {
+/** Fake Mac: records every simctl/git/maestro call and answers deterministically. */
+function fakeMac(changedFiles = "", opts: { failRun?: boolean } = {}) {
   const calls: string[] = [];
+  let closed = 0;
   const exec: Exec = async (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
     const a = args.join(" ");
@@ -25,11 +30,27 @@ function fakeMac(changedFiles = "") {
     if (cmd === "xcrun" && a.includes(" io ")) await writeFile(args.at(-1)!, png(10, 10, [255, 255, 255]));
     if (cmd === "xcodebuild") return "Xcode 16.2\nBuild version 16C5032a\n";
     if (cmd === "sw_vers") return "15.2\n";
-    if (cmd === "maestro" && args.includes("hierarchy")) return hierarchy;
     if (cmd === "git" && args.includes("diff")) return changedFiles.replaceAll("\n", "\0");
     return "";
   };
-  return { exec, calls };
+  const openMaestro: OpenMaestro = async (udid) => {
+    calls.push(`maestro.open ${udid}`);
+    return {
+      async run(yaml) {
+        calls.push(`maestro.run ${yaml.split("\n").length}lines`);
+        if (opts.failRun) throw new Error("flow failed");
+      },
+      async hierarchy() {
+        calls.push("maestro.hierarchy");
+        return hierarchy;
+      },
+      async close() {
+        closed++;
+        calls.push("maestro.close");
+      },
+    };
+  };
+  return { exec, openMaestro, calls, get closed() { return closed; } };
 }
 
 async function project(yml = "") {
@@ -45,74 +66,93 @@ ${yml}`);
   return { dir, config, store: openStore(join(dir, ".lookci")) };
 }
 
-test("captures every screen: boots, pins determinism, runs each segment, stores png + tree", async () => {
+test("captures every screen: boots, pins determinism, reuses one Maestro session, stores png + tree", async () => {
   const { dir, config, store } = await project();
   const mac = fakeMac();
-  const s = await capture({ config, store, exec: mac.exec, cwd: dir }, {});
+  const s = await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, {});
   assert.deepEqual(s.screens.map((x) => x.key).sort(), ["home", "settings", "settings-edit"]);
   assert.ok(s.screens.every((x) => x.stable));
   assert.ok(mac.calls.includes("xcrun simctl boot U1"));
   assert.ok(mac.calls.some((c) => c.startsWith("xcrun simctl status_bar U1 override")));
   assert.ok(mac.calls.includes(`xcrun simctl install U1 ${join(dir, "build/App.app")}`));
-  assert.equal(mac.calls.filter((c) => c.startsWith("maestro --device U1 test")).length, 3);
+  assert.equal(mac.calls.filter((c) => c.startsWith("maestro.open")).length, 1);
+  assert.equal(mac.calls.filter((c) => c.startsWith("maestro.run")).length, 3);
+  // No masks configured → 1 hierarchy dump per screen (after settle), never 2.
+  assert.equal(mac.calls.filter((c) => c === "maestro.hierarchy").length, 3);
+  assert.equal(mac.closed, 1);
   const run = await store.readRun(s.runId);
   assert.equal(run.partial, false);
   assert.equal(run.fingerprint.xcode, "16.2");
   assert.match((await readFile(join(store.root, "runs", s.runId, "settings.a11y.json"), "utf8")), /"width": 10/);
 });
 
+test("dumps pre-settle hierarchy only when masks are configured", async () => {
+  const { dir, config, store } = await project("determinism: { masks: [clock] }");
+  const mac = fakeMac();
+  await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { screens: ["home"] });
+  assert.equal(mac.calls.filter((c) => c === "maestro.hierarchy").length, 2);
+});
+
 test("two appearances give name and name@dark keys", async () => {
   const { dir, config, store } = await project("determinism: { appearance: [light, dark] }");
-  const s = await capture({ config, store, exec: fakeMac().exec, cwd: dir }, { screens: ["home"] });
+  const mac = fakeMac();
+  const s = await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { screens: ["home"] });
   assert.deepEqual(s.screens.map((x) => x.key), ["home", "home@dark"]);
+  assert.equal(mac.calls.filter((c) => c.startsWith("maestro.open")).length, 1);
+  assert.equal(mac.closed, 1);
 });
 
 test("selective capture skips other flows and stops after the last wanted segment", async () => {
   const { dir, config, store } = await project();
   const mac = fakeMac();
-  const s = await capture({ config, store, exec: mac.exec, cwd: dir }, { screens: ["settings"] });
+  const s = await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { screens: ["settings"] });
   assert.deepEqual(s.screens.map((x) => x.key), ["settings"]);
-  assert.equal(mac.calls.filter((c) => c.startsWith("maestro --device U1 test")).length, 1);
+  assert.equal(mac.calls.filter((c) => c.startsWith("maestro.run")).length, 1);
   assert.equal((await store.readRun(s.runId)).partial, true);
 });
 
 test("affectedSince maps changed files to screens; unknown screens are an error", async () => {
   const { dir, config, store } = await project(`affected: { "src/settings/**": [settings-edit] }`);
-  const s = await capture({ config, store, exec: fakeMac("src/settings/Edit.tsx\n").exec, cwd: dir }, { affectedSince: "main" });
+  const mac = fakeMac("src/settings/Edit.tsx\n");
+  const s = await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { affectedSince: "main" });
   assert.deepEqual(s.screens.map((x) => x.key), ["settings-edit"]);
-  await assert.rejects(capture({ config, store, exec: fakeMac().exec, cwd: dir }, { screens: ["nope"] }), /Unknown screen.*home, settings, settings-edit/);
-  await assert.rejects(capture({ config, store, exec: fakeMac("README.md\n").exec, cwd: dir }, { affectedSince: "main" }), /No screens are mapped/);
+  const m2 = fakeMac();
+  await assert.rejects(capture({ config, store, exec: m2.exec, openMaestro: m2.openMaestro, cwd: dir }, { screens: ["nope"] }), /Unknown screen.*home, settings, settings-edit/);
+  const m3 = fakeMac("README.md\n");
+  await assert.rejects(capture({ config, store, exec: m3.exec, openMaestro: m3.openMaestro, cwd: dir }, { affectedSince: "main" }), /No screens are mapped/);
 });
 
 test("a git ref that looks like an option is rejected; refs are passed after --end-of-options", async () => {
   const { dir, config, store } = await project(`affected: { "src/settings/**": [settings-edit] }`);
   const mac = fakeMac("src/settings/Edit.tsx\n");
-  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "--output=/tmp/x" }), /Invalid git ref/);
+  await assert.rejects(capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { affectedSince: "--output=/tmp/x" }), /Invalid git ref/);
   assert.ok(!mac.calls.some((c) => c.startsWith("git")));
-  await capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "main" });
+  await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { affectedSince: "main" });
   assert.ok(mac.calls.some((c) => c.endsWith(" diff -z --name-only --relative --end-of-options main --")));
 });
 
 test("the same screen name in two flow files is an error", async () => {
   const { dir, config, store } = await project();
   await writeFile(join(dir, "flows", "again.yaml"), "appId: x\n---\n- takeScreenshot: home\n");
-  await assert.rejects(capture({ config, store, exec: fakeMac().exec, cwd: dir }, {}), /duplicate screen name "home"/);
+  const mac = fakeMac();
+  await assert.rejects(capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, {}), /duplicate screen name "home"/);
 });
 
-test("a run is the default run only once capture finished", async () => {
+test("a run is the default run only once capture finished, and Maestro session always closes on failure", async () => {
   const { dir, config, store } = await project();
-  const s = await capture({ config, store, exec: fakeMac().exec, cwd: dir }, {});
+  const okMac = fakeMac();
+  const s = await capture({ config, store, exec: okMac.exec, openMaestro: okMac.openMaestro, cwd: dir }, {});
   assert.equal((await store.readRun()).runId, s.runId);
-  const broken = fakeMac();
-  const exec: Exec = async (cmd, args) => (cmd === "maestro" && args.includes("test") ? Promise.reject(new Error("flow failed")) : broken.exec(cmd, args));
-  await assert.rejects(capture({ config, store, exec, cwd: dir }, {}), /flow failed/);
+  const broken = fakeMac("", { failRun: true });
+  await assert.rejects(capture({ config, store, exec: broken.exec, openMaestro: broken.openMaestro, cwd: dir }, {}), /flow failed/);
+  assert.equal(broken.closed, 1);
   assert.equal((await store.readRun()).runId, s.runId);
 });
 
 test("git runs in the project dir and reads NUL-separated paths", async () => {
   const { dir, config, store } = await project('affected:\n  "src/é/**": [home]');
   const mac = fakeMac("src/é/a.ts\n");
-  const s = await capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "main" });
+  const s = await capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { affectedSince: "main" });
   assert.deepEqual(s.screens.map((x) => x.key), ["home"]);
   assert.ok(mac.calls.some((c) => c.startsWith(`git -C ${dir} diff -z `)), mac.calls.join("\n"));
   assert.ok(mac.calls.some((c) => c.startsWith(`git -C ${dir} ls-files -z `)));
@@ -121,10 +161,10 @@ test("git runs in the project dir and reads NUL-separated paths", async () => {
 test("empty selections and flows without screenshots fail before touching the simulator", async () => {
   const { dir, config, store } = await project();
   const mac = fakeMac();
-  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { screens: [] }), /screens/);
-  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: " " }), /Invalid git ref/);
+  await assert.rejects(capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { screens: [] }), /screens/);
+  await assert.rejects(capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, { affectedSince: " " }), /Invalid git ref/);
   await writeFile(join(dir, "flows", "settings.yaml"), "appId: x\n---\n- launchApp\n");
   await writeFile(join(dir, "flows", "home.yml"), "appId: x\n---\n- launchApp\n");
-  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, {}), /takeScreenshot/);
-  assert.deepEqual(mac.calls.filter((c) => c.startsWith("xcrun")), []);
+  await assert.rejects(capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, {}), /takeScreenshot/);
+  assert.deepEqual(mac.calls.filter((c) => c.startsWith("xcrun") || c.startsWith("maestro")), []);
 });

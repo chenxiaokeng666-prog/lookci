@@ -32,10 +32,10 @@
 
 | # | Rule | Mechanism | Status |
 |---|---|---|---|
-| 1 | Status bar | `xcrun simctl status_bar <udid> override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100` | Implemented |
-| 2 | Locale / appearance | `simctl spawn <udid> defaults write -g AppleLanguages -array <lang>` + `AppleLocale -string <locale>`; `simctl ui <udid> appearance light\|dark` | Implemented; locale effect to verify (S1) |
-| 2b | Timezone | No simulator-level switch known | **Deferred to S1**, not in config |
-| 3 | Animations | `ReduceMotionEnabled` via `simctl spawn defaults write com.apple.Accessibility`; flows should `waitForAnimationToEnd` before each `takeScreenshot` | Implemented; effect to verify (S1) |
+| 1 | Status bar | `xcrun simctl status_bar <udid> override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100`, plus status-bar sibling stripping in `src/maestro-hierarchy.ts` (iOS still emits the live wall clock in the a11y tree) | Verified (S1) |
+| 2 | Locale / appearance | `simctl spawn <udid> defaults write -g AppleLanguages -array <lang>` + `AppleLocale -string <locale>`; `simctl ui <udid> appearance light\|dark` | Verified (S1) |
+| 2b | Timezone | No simulator-level switch exists (inherits host macOS timezone) | Out of config (verified S1) |
+| 3 | Animations | `ReduceMotionEnabled` via `simctl spawn defaults write com.apple.Accessibility`; flows should `waitForAnimationToEnd` before each `takeScreenshot` | Verified (S1) |
 | 4 | Keyboard | Flow author adds `hideKeyboard`; `lookci` warns when a segment's last input command isn't followed by it | Lint: M1.1 |
 | 5 | Settle | lookci takes `simctl io screenshot` every 250 ms until 2 consecutive frames match (masks applied), max 8 tries; never-stable → screen marked `unstable` | Implemented |
 | 6 | Fingerprint | `{platform, device, runtime, xcode, macos, arch}` → sha256 → 12-char `fingerprintId`; baselines are stored per id so cross-fingerprint compares can't happen | Implemented |
@@ -91,7 +91,7 @@ onboarding-2  NEW (no baseline)
 | `small-target` | interactive element smaller than 44×44 pt (iOS; 48 dp on Android) |
 | `truncated` | label ends with `…` or `...` |
 
-Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menuitem, cell`.
+Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menuitem, cell`. Note (S1): Maestro 2.13.0 on iOS omits `elementType`/`clickable` from view hierarchies, exposing `hintText` (`textfield`) and `value`; `truncated` runs on all elements and `missing-label`/`small-target` run on text fields today (full iOS button/switch roles arrive via Android/Maestro updates or an optional XCUITest role supplement in M1.1).
 
 ## 4. MCP tools (D11)
 
@@ -138,7 +138,9 @@ src/flow.ts        split Maestro flow at takeScreenshot         (pure)
 src/ios.ts         simctl argv builders + device pick           (pure)
 src/settle.ts      settle loop                                  (pure, injected camera)
 src/store.ts       .lookci runs/baselines, compare              (fs)
-src/capture.ts     orchestration: simctl + maestro              (needs Mac; verified in S1)
+src/maestro.ts     persistent `maestro mcp` stdio session (D15) (needs Mac + Maestro)
+src/maestro-hierarchy.ts  Maestro JSON → A11yNode adapter       (pure)
+src/capture.ts     orchestration: simctl + maestro mcp          (needs Mac; verified in S1)
 src/mcp.ts         MCP server
 src/cli.ts         CLI
 ```

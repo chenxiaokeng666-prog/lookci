@@ -2,7 +2,7 @@
 
 **Deterministic visual review for real mobile app screens. Runs on your Mac, any stack. Your coding agent checks every screen before you do.**
 
-> **Status: pre-alpha.** The diff engine, store, CLI and MCP server are built and tested. Real-simulator capture is written but **not yet verified on a device** (spike S1, [`docs/04`](docs/04-spike-s1-a11y-capture.md)). Not on npm yet.
+> **Status: pre-alpha.** The diff engine, store, CLI, MCP server, and real-simulator capture (Spike S1, [`docs/04`](docs/04-spike-s1-a11y-capture.md)) are built and verified end-to-end on iOS 26.3 + Maestro 2.13.0. Not on npm yet.
 
 ## What it does
 
@@ -86,7 +86,7 @@ Full rules and status: [`docs/05-spec.md`](docs/05-spec.md) §2.
 
 | | |
 |---|---|
-| **S1** | verify capture on a real app; real `maestro hierarchy` fixture |
+| **S1** | ✅ verified capture on iOS 26.3 via persistent `maestro mcp`; real fixtures committed (D15) |
 | **M1** | this repo: CLI + MCP, < 2% false diffs over 50 runs, 3 demo videos |
 | **M2** | hosted review portal + GitHub check (source-available, FSL) |
 | **v2.1** | Android |
