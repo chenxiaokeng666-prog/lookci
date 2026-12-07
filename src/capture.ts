@@ -29,7 +29,10 @@ async function flowFiles(path: string): Promise<string[]> {
 }
 
 async function changedSince(exec: Exec, ref: string): Promise<string[]> {
-  const tracked = await exec("git", ["diff", "--name-only", ref]);
+  // ref comes from agents (MCP) and the CLI: never let it be read as a git option.
+  if (ref.startsWith("-") || ref.includes("\0")) throw new Error(`Invalid git ref ${JSON.stringify(ref)}`);
+  // --relative: paths relative to cwd, like ls-files below and the `affected` globs.
+  const tracked = await exec("git", ["diff", "--name-only", "--relative", "--end-of-options", ref, "--"]);
   const untracked = await exec("git", ["ls-files", "--others", "--exclude-standard"]);
   return `${tracked}\n${untracked}`.split("\n").filter(Boolean);
 }
@@ -44,6 +47,8 @@ export async function capture(
     flows.push({ file, segments: splitFlow(await readFile(file, "utf8")).segments });
   }
   const all = flows.flatMap((f) => f.segments.map((s) => s.screen));
+  const dup = all.find((s, i) => all.indexOf(s) !== i);
+  if (dup) throw new Error(`duplicate screen name "${dup}" across flow files`);
 
   let wanted: Set<string> | undefined;
   if (req.affectedSince) {
@@ -110,5 +115,6 @@ export async function capture(
       }
     }
   }
+  await store.finishRun(runId);
   return { runId, screens };
 }

@@ -32,6 +32,7 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   const store = openStore(join(dir, ".lookci"));
   const r1 = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(r1, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
   let d = run(dir, "diff");
   assert.equal(d.code, 1, d.out);
   assert.match(d.out, /home\s+NEW/);
@@ -40,6 +41,7 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
 
   const r2 = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(r2, "home", { png: png(10, 10, [0, 0, 0]), tree: tree("Submit"), stable: true });
+  await store.finishRun(r2);
   await store.writeIntent(r2, "home", "Renamed <Save>");
   d = run(dir, "diff");
   assert.equal(d.code, 1);
@@ -48,7 +50,24 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   assert.equal(rv.code, 0, rv.out);
   const html = await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8");
   assert.match(html, /Renamed &lt;Save&gt;/);
-  assert.match(html, /home\.diff\.png/);
+  assert.match(html, /diffs\/home\.png/);
+});
+
+test("options are per command: accept rejects capture's --screens instead of accepting everything", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const r = run(dir, "accept", "--screens", "home");
+  assert.equal(r.code, 1);
+  assert.match(r.out, /screens/);
+});
+
+test("review handles a screen named like an Object.prototype member", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r1, "constructor", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  const rv = run(dir, "review");
+  assert.equal(rv.code, 0, rv.out);
 });
 
 test("unknown command prints usage and exits 2", () => {

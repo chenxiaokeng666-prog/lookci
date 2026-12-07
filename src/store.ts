@@ -1,7 +1,7 @@
 // Local `.lookci/` store (docs/05-spec.md §1.2) and run-vs-baseline compare.
-import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { auditA11y, diffA11y, type A11yChange, type A11yNode, type Frame } from "./a11y.ts";
+import { auditA11y, diffA11y, type A11yNode, type Frame } from "./a11y.ts";
 import { fingerprintId, type Fingerprint } from "./fingerprint.ts";
 import { diffPixels } from "./pixel.ts";
 import type { ScreenResult } from "./report.ts";
@@ -13,6 +13,8 @@ export type RunMeta = {
   fingerprintId: string;
   /** Captured a subset of screens (--screens / --affected): absent screens are not "missing". */
   partial: boolean;
+  /** false until capture finishes; unfinished runs are never the default run. Absent = finished. */
+  complete?: boolean;
   screens: Record<string, { stable: boolean }>;
 };
 
@@ -35,9 +37,12 @@ export function openStore(root = ".lookci") {
   const baseDir = (fpId: string) => join(root, "baselines", check("run", fpId));
 
   async function latestRunId(): Promise<string> {
-    const ids = (await listDir(join(root, "runs"))).filter((d) => SAFE_RUN.test(d)).sort();
-    if (!ids.length) throw new Error("No runs yet. Run `lookci capture` first.");
-    return ids.at(-1)!;
+    const ids = (await listDir(join(root, "runs"))).filter((d) => SAFE_RUN.test(d)).sort().reverse();
+    for (const id of ids) {
+      const meta = await readJson<RunMeta>(join(runDir(id), "run.json")).catch(() => undefined);
+      if (meta && meta.complete !== false) return id;
+    }
+    throw new Error("No finished runs yet. Run `lookci capture` first.");
   }
 
   async function readRun(runId?: string): Promise<RunMeta> {
@@ -64,11 +69,17 @@ export function openStore(root = ".lookci") {
         }
         const meta: RunMeta = {
           runId, createdAt: new Date().toISOString(), fingerprint: opts.fingerprint,
-          fingerprintId: fingerprintId(opts.fingerprint), partial: opts.partial, screens: {},
+          fingerprintId: fingerprintId(opts.fingerprint), partial: opts.partial, complete: false, screens: {},
         };
         await writeFile(join(runDir(runId), "run.json"), JSON.stringify(meta, null, 2));
         return runId;
       }
+    },
+
+    async finishRun(runId: string): Promise<void> {
+      const meta = await readRun(runId);
+      meta.complete = true;
+      await writeFile(join(runDir(runId), "run.json"), JSON.stringify(meta, null, 2));
     },
 
     async writeScreen(runId: string, key: string, s: { png: Buffer; tree: A11yNode; stable: boolean }): Promise<void> {
@@ -84,7 +95,8 @@ export function openStore(root = ".lookci") {
       check("screen", key);
       const meta = await readRun(runId);
       const dir = kind === "baseline" ? baseDir(meta.fingerprintId) : runDir(meta.runId);
-      const file = { current: `${key}.png`, baseline: `${key}.png`, diff: `${key}.diff.png`, a11y: `${key}.a11y.json` }[kind];
+      // Diff images live in diffs/ so a screen named "foo.diff" can't collide with foo's diff.
+      const file = { current: `${key}.png`, baseline: `${key}.png`, diff: join("diffs", `${key}.png`), a11y: `${key}.a11y.json` }[kind];
       return readFile(join(dir, file)).catch(() => {
         throw new Error(`No ${kind} image for screen "${key}" in run ${meta.runId}${kind === "diff" ? " (run `diff` first)" : ""}`);
       });
@@ -96,26 +108,38 @@ export function openStore(root = ".lookci") {
 
     async readBaseline(fpId: string, key: string): Promise<{ png: Buffer; tree: A11yNode }> {
       const dir = baseDir(fpId);
+      check("screen", key);
       return { png: await readFile(join(dir, `${key}.png`)), tree: await readJson<A11yNode>(join(dir, `${key}.a11y.json`)) };
     },
 
-    /** Human-only (CLI). No MCP tool calls this (D11). */
-    async accept(runId?: string, keys?: string[]): Promise<string[]> {
+    /**
+     * Human-only (CLI). No MCP tool calls this (D11).
+     * A full run without `keys` also removes baselines of screens the run no longer has;
+     * a named key that is only in the baseline is removed.
+     */
+    async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
       const meta = await readRun(runId);
-      const chosen = (keys ?? Object.keys(meta.screens)).map((k) => check("screen", k)).sort();
-      const unknown = chosen.filter((k) => !(k in meta.screens));
+      const baseline = await store.baselineKeys(meta.fingerprintId);
+      const inRun = (k: string) => Object.hasOwn(meta.screens, k);
+      const chosen = keys ? keys.map((k) => check("screen", k)) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];
+      const unknown = chosen.filter((k) => !inRun(k) && !baseline.includes(k));
       if (unknown.length) throw new Error(`Run ${meta.runId} has no screen(s): ${unknown.join(", ")}`);
+      const accepted = [...new Set(chosen.filter(inRun))].sort();
+      const removed = [...new Set(chosen.filter((k) => !inRun(k)))].sort();
       const dest = baseDir(meta.fingerprintId);
       await mkdir(dest, { recursive: true });
-      for (const k of chosen) {
+      for (const k of accepted) {
         for (const ext of [".png", ".a11y.json"]) await copyFile(join(runDir(meta.runId), k + ext), join(dest, k + ext));
       }
-      return chosen;
+      for (const k of removed) {
+        for (const ext of [".png", ".a11y.json"]) await rm(join(dest, k + ext), { force: true });
+      }
+      return { accepted, removed };
     },
 
     async writeIntent(runId: string | undefined, key: string, note: string): Promise<string> {
       const meta = await readRun(runId);
-      if (!(check("screen", key) in meta.screens)) throw new Error(`Run ${meta.runId} has no screen "${key}"`);
+      if (!Object.hasOwn(meta.screens, check("screen", key))) throw new Error(`Run ${meta.runId} has no screen "${key}"`);
       const notes = await store.readIntent(meta.runId);
       notes[key] = note;
       await writeFile(join(runDir(meta.runId), "intent.json"), JSON.stringify(notes, null, 2));
@@ -128,7 +152,8 @@ export function openStore(root = ".lookci") {
     },
 
     async writeDiffImage(runId: string, key: string, png: Buffer): Promise<void> {
-      await writeFile(join(runDir(runId), `${check("screen", key)}.diff.png`), png);
+      await mkdir(join(runDir(runId), "diffs"), { recursive: true });
+      await writeFile(join(runDir(runId), "diffs", `${check("screen", key)}.png`), png);
     },
   };
   return store;
@@ -150,6 +175,12 @@ export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number):
   return out;
 }
 
+/** The tree without masked elements and everything inside them. */
+function stripMasked(n: A11yNode, ids: Set<string>): A11yNode {
+  const children = n.children?.filter((c) => !(c.id && ids.has(c.id))).map((c) => stripMasked(c, ids));
+  return children ? { ...n, children } : n;
+}
+
 export const pngWidth = (png: Buffer) => png.readUInt32BE(16); // IHDR width
 
 export async function compareRun(
@@ -163,7 +194,7 @@ export async function compareRun(
 
   const results: ScreenResult[] = [];
   for (const screen of keys) {
-    const captured = run.screens[screen];
+    const captured = Object.hasOwn(run.screens, screen) ? run.screens[screen] : undefined;
     if (!captured) {
       results.push({ screen, status: "missing", stable: true, changes: [] });
       continue;
@@ -178,9 +209,7 @@ export async function compareRun(
     const masks = [...maskRects(base.tree, maskIds, pngWidth(base.png)), ...maskRects(tree, maskIds, pngWidth(png))];
     const pixels = diffPixels(base.png, png, { masks });
     if (pixels.diffPng) await store.writeDiffImage(run.runId, screen, pixels.diffPng);
-    const masked = (c: A11yChange) =>
-      [c.kind !== "added" && c.before.id, c.kind !== "removed" && c.after.id].some((id) => id && maskIds.has(id));
-    const changes = diffA11y(base.tree, tree).filter((c) => !masked(c));
+    const changes = diffA11y(stripMasked(base.tree, maskIds), stripMasked(tree, maskIds));
     const changed = pixels.ratio > (opts.tolerance ?? 0) || changes.length > 0;
     results.push({ screen, status: changed ? "changed" : "unchanged", pixelRatio: pixels.ratio, stable: captured.stable, changes });
   }

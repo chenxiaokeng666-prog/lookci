@@ -17,6 +17,7 @@ async function connect() {
   const store = openStore(join(await mkdtemp(join(tmpdir(), "lookci-mcp-")), ".lookci"));
   const runId = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(runId, "home", { png: png(10, 10, [255, 255, 255]), tree, stable: true });
+  await store.finishRun(runId);
   const captured: unknown[] = [];
   const server = createServer({
     store,

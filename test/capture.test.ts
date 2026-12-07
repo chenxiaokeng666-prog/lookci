@@ -83,3 +83,28 @@ test("affectedSince maps changed files to screens; unknown screens are an error"
   await assert.rejects(capture({ config, store, exec: fakeMac().exec, cwd: dir }, { screens: ["nope"] }), /Unknown screen.*home, settings, settings-edit/);
   await assert.rejects(capture({ config, store, exec: fakeMac("README.md\n").exec, cwd: dir }, { affectedSince: "main" }), /No screens are mapped/);
 });
+
+test("a git ref that looks like an option is rejected; refs are passed after --end-of-options", async () => {
+  const { dir, config, store } = await project(`affected: { "src/settings/**": [settings-edit] }`);
+  const mac = fakeMac("src/settings/Edit.tsx\n");
+  await assert.rejects(capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "--output=/tmp/x" }), /Invalid git ref/);
+  assert.ok(!mac.calls.some((c) => c.startsWith("git")));
+  await capture({ config, store, exec: mac.exec, cwd: dir }, { affectedSince: "main" });
+  assert.ok(mac.calls.includes("git diff --name-only --relative --end-of-options main --"));
+});
+
+test("the same screen name in two flow files is an error", async () => {
+  const { dir, config, store } = await project();
+  await writeFile(join(dir, "flows", "again.yaml"), "appId: x\n---\n- takeScreenshot: home\n");
+  await assert.rejects(capture({ config, store, exec: fakeMac().exec, cwd: dir }, {}), /duplicate screen name "home"/);
+});
+
+test("a run is the default run only once capture finished", async () => {
+  const { dir, config, store } = await project();
+  const s = await capture({ config, store, exec: fakeMac().exec, cwd: dir }, {});
+  assert.equal((await store.readRun()).runId, s.runId);
+  const broken = fakeMac();
+  const exec: Exec = async (cmd, args) => (cmd === "maestro" && args.includes("test") ? Promise.reject(new Error("flow failed")) : broken.exec(cmd, args));
+  await assert.rejects(capture({ config, store, exec, cwd: dir }, {}), /flow failed/);
+  assert.equal((await store.readRun()).runId, s.runId);
+});

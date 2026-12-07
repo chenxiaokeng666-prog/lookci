@@ -26,6 +26,7 @@ async function freshStore() {
 async function run(store: Awaited<ReturnType<typeof freshStore>>, screens: Record<string, { png: Buffer; tree: A11yNode }>, partial = false) {
   const runId = await store.createRun({ fingerprint: fp, partial });
   for (const [key, s] of Object.entries(screens)) await store.writeScreen(runId, key, { ...s, stable: true });
+  await store.finishRun(runId);
   return runId;
 }
 
@@ -44,7 +45,7 @@ test("after accept: unchanged, changed (pixels + semantic), masked noise ignored
     profile: { png: png(10, 10, W), tree: tree("Save") },
     gone: { png: png(10, 10, W), tree: tree("Save") },
   });
-  assert.deepEqual(await store.accept(first), ["gone", "home", "profile"]);
+  assert.deepEqual(await store.accept(first), { accepted: ["gone", "home", "profile"], removed: [] });
 
   const second = await run(store, {
     home: { png: png(10, 10, W, [{ x: 5, y: 5, w: 5, h: 5, rgb: [0, 0, 0] }]), tree: tree("Submit") },
@@ -79,4 +80,54 @@ test("intent notes are stored per screen", async () => {
   const runId = await run(store, { home: { png: png(10, 10, W), tree: tree("Save") } });
   await store.writeIntent(runId, "home", "Renamed Save to Submit per design");
   assert.deepEqual(await store.readIntent(runId), { home: "Renamed Save to Submit per design" });
+});
+
+const plain = () => ({ png: png(10, 10, W), tree: tree("Save") });
+
+test("readBaseline rejects unsafe screen keys", async () => {
+  const store = await freshStore();
+  await assert.rejects(store.readBaseline("abc", "../../x"), /screen/);
+});
+
+test("screens named like Object.prototype members are plain screens", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { constructor: plain(), home: plain() }));
+  const r = await compareRun(store, { runId: await run(store, { home: plain() }) });
+  assert.deepEqual(r.results.map((x) => [x.screen, x.status]), [["constructor", "missing"], ["home", "unchanged"]]);
+  await assert.rejects(store.writeIntent(undefined, "toString", "x"), /no screen/);
+});
+
+test("an unfinished run is never the default run", async () => {
+  const store = await freshStore();
+  const done = await run(store, { home: plain() });
+  await store.createRun({ fingerprint: fp, partial: false }); // crashed capture
+  assert.equal((await store.readRun()).runId, done);
+});
+
+test("accepting a full run drops baselines for screens that no longer exist; a named key can drop one", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { a: plain(), b: plain(), c: plain() }));
+  assert.deepEqual(await store.accept(await run(store, { a: plain(), b: plain() })), { accepted: ["a", "b"], removed: ["c"] });
+  assert.deepEqual(await store.accept(await run(store, { a: plain() }, true), ["b"]), { accepted: [], removed: ["b"] });
+  assert.deepEqual(await store.baselineKeys((await store.readRun()).fingerprintId), ["a"]);
+  await assert.rejects(store.accept(undefined, ["zzz"]), /no screen/);
+});
+
+test("a diff image never overwrites another screen's capture (foo vs foo.diff)", async () => {
+  const store = await freshStore();
+  await store.accept(await run(store, { foo: plain(), "foo.diff": plain() }));
+  const dark = { png: png(10, 10, [0, 0, 0]), tree: tree("Save") };
+  const r = await compareRun(store, { runId: await run(store, { foo: dark, "foo.diff": plain() }) });
+  assert.deepEqual(r.results.map((x) => [x.screen, x.status]), [["foo", "changed"], ["foo.diff", "unchanged"]]);
+});
+
+test("a mask hides the whole subtree of the masked element", async () => {
+  const store = await freshStore();
+  const withBanner = (msg: string): A11yNode => ({
+    ...tree("Save"),
+    children: [...tree("Save").children!, { role: "other", id: "banner", frame: { x: 0, y: 6, width: 4, height: 4 }, children: [{ role: "text", label: msg, frame: { x: 0, y: 6, width: 4, height: 4 } }] }],
+  });
+  await store.accept(await run(store, { home: { png: png(10, 10, W), tree: withBanner("Synced 1m ago") } }));
+  const r = await compareRun(store, { runId: await run(store, { home: { png: png(10, 10, W), tree: withBanner("Synced 2m ago") } }), masks: ["banner"] });
+  assert.equal(r.results[0]?.status, "unchanged");
 });

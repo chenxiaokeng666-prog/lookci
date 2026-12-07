@@ -23,6 +23,17 @@ const USAGE = `Usage: lookci <command> [options]
   mcp                                MCP server on stdio, for coding agents
 `;
 
+const str = { type: "string" } as const;
+const OPTIONS = {
+  init: {},
+  capture: { screens: str, affected: str },
+  diff: { run: str },
+  review: { run: str },
+  audit: { run: str },
+  accept: { run: str, screen: str },
+  mcp: {},
+};
+
 const EXAMPLE = new URL("../examples/lookci.yml", import.meta.url);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const optionalConfig = () =>
@@ -38,14 +49,14 @@ async function review(store: Store, config: Config | undefined, runId?: string):
     const imgs = [
       r.status !== "new" && img(`${base}/${r.screen}.png`, "baseline"),
       r.status !== "missing" && img(`${r.screen}.png`, "current"),
-      r.status === "changed" && r.pixelRatio && img(`${r.screen}.diff.png`, "diff"),
+      r.status === "changed" && r.pixelRatio && img(`diffs/${r.screen}.png`, "diff"),
     ].filter(Boolean);
     const changes = r.changes.map((c) => {
       const el = c.kind === "added" ? c.after : c.before;
       return `<li>${c.kind} ${esc(el.role)} ${esc(el.label ?? "")}</li>`;
     });
     const pct = r.pixelRatio ? ` · ${(r.pixelRatio * 100).toFixed(2)}%` : "";
-    const note = intent[r.screen];
+    const note = Object.hasOwn(intent, r.screen) ? intent[r.screen] : undefined;
     return `<section class="${r.status}"><h2>${esc(r.screen)} <small>${r.status}${pct}</small></h2>
 ${note ? `<p class="intent">Intent: ${esc(note)}</p>` : ""}${changes.length ? `<ul>${changes.join("")}</ul>` : ""}<div class="imgs">${imgs.join("")}</div></section>`;
   });
@@ -62,14 +73,14 @@ ${sections.join("\n")}`;
 
 async function main(argv: string[]): Promise<number | "serving"> {
   const [cmd, ...rest] = argv;
-  if (!cmd || !["init", "capture", "diff", "review", "audit", "accept", "mcp"].includes(cmd)) {
+  if (!cmd || !Object.hasOwn(OPTIONS, cmd)) {
     process.stderr.write(USAGE);
     return !cmd || cmd === "help" || cmd === "--help" ? 0 : 2;
   }
-  const { values } = parseArgs({
-    args: rest,
-    options: { run: { type: "string" }, screens: { type: "string" }, screen: { type: "string" }, affected: { type: "string" } },
-  });
+  // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
+  const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
+    values: Partial<Record<"run" | "screens" | "screen" | "affected", string>>;
+  };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
 
@@ -100,8 +111,9 @@ async function main(argv: string[]): Promise<number | "serving"> {
       return screens.some((s) => s.findings.length) ? 1 : 0;
     }
     case "accept": {
-      const keys = await store.accept(values.run, list(values.screen));
-      console.log(`Accepted ${keys.length} screen(s): ${keys.join(", ")}`);
+      const { accepted, removed } = await store.accept(values.run, list(values.screen));
+      console.log(`Accepted ${accepted.length} screen(s): ${accepted.join(", ")}`);
+      if (removed.length) console.log(`Removed ${removed.length} obsolete baseline(s): ${removed.join(", ")}`);
       return 0;
     }
     default: {

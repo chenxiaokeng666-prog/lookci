@@ -14,10 +14,10 @@
 
 | Path | Holds |
 |---|---|
-| `.lookci/runs/<runId>/` | `run.json` (fingerprint, appearances, screens, createdAt), `<screen>.png`, `<screen>.a11y.json`, `intent.json` |
+| `.lookci/runs/<runId>/` | `run.json` (fingerprint, screens, createdAt, `partial`, `complete`), `<screen>.png`, `<screen>.a11y.json`, `diffs/<screen>.png`, `intent.json`. A run with `complete: false` (capture crashed) is never the default run. |
 | `.lookci/baselines/<fingerprintId>/` | accepted `<screen>.png` + `.a11y.json` |
 
-- Baseline = whatever is in `baselines/<current fingerprintId>/`.
+- Baseline = whatever is in `baselines/<current fingerprintId>/`. Accepting a full run also removes baselines of screens the flows no longer define.
 - Only `lookci accept` (a human CLI command) writes baselines. No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept`; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
 - `.lookci/runs/` is gitignored; `.lookci/baselines/` is gitignored in M1 too (M2 moves baselines to the portal; teams who want them in git can un-ignore).
 
