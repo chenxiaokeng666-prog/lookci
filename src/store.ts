@@ -51,6 +51,9 @@ const writeMeta = async (dir: string, meta: RunMeta) => {
 };
 const listDir = (p: string) => readdir(p).catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? [] : Promise.reject(e)));
 
+/** What `accept` would copy into and remove from a run's baselines. */
+export type AcceptPlan = { meta: RunMeta; accepted: string[]; removed: string[] };
+
 export function openStore(root = ".lookci") {
   const runDir = (runId: string) => join(root, "runs", check("run", runId));
   const baseDir = (fpId: string) => join(root, "baselines", check("run", fpId));
@@ -185,17 +188,22 @@ export function openStore(root = ".lookci") {
      * Human-only (CLI). No MCP tool calls this (D11).
      * A full run without `keys` also removes baselines of screens the run no longer has;
      * a named key that is only in the baseline is removed.
+     * A `dark` variant run has only dark screens, stored as `home`: there `home@dark` names the same screen, so one `--screen` list fits a whole batch.
+     * Planning touches nothing, so a batch can plan every run before applying any (all or nothing).
      */
-    async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
+    async planAccept(runId?: string, keys?: string[]): Promise<AcceptPlan> {
       const meta = await finishedRun(runId);
       if (keys?.length === 0) throw new Error("No screens given; omit --screen to accept the whole run");
       const baseline = await store.baselineKeys(meta.fingerprintId);
       const inRun = (k: string) => Object.hasOwn(meta.screens, k);
-      const chosen = keys ? keys.map((k) => check("screen", k)) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];
+      const named = (k: string) => (meta.fingerprint.variant === "dark" && k.endsWith("@dark") ? k.slice(0, -"@dark".length) : k);
+      const chosen = keys ? keys.map((k) => named(check("screen", k))) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];
       const unknown = chosen.filter((k) => !inRun(k) && !baseline.includes(k));
-      if (unknown.length) throw new Error(`Run ${meta.runId} has no screen(s): ${unknown.join(", ")}`);
-      const accepted = [...new Set(chosen.filter(inRun))].sort();
-      const removed = [...new Set(chosen.filter((k) => !inRun(k)))].sort();
+      if (unknown.length) throw new Error(`Run ${meta.runId} (${runLabel(meta)}) has no screen(s): ${unknown.join(", ")}`);
+      return { meta, accepted: [...new Set(chosen.filter(inRun))].sort(), removed: [...new Set(chosen.filter((k) => !inRun(k)))].sort() };
+    },
+
+    async applyAccept({ meta, accepted, removed }: AcceptPlan): Promise<void> {
       const dest = baseDir(meta.fingerprintId);
       await mkdir(dest, { recursive: true });
       for (const k of accepted) {
@@ -204,7 +212,12 @@ export function openStore(root = ".lookci") {
       for (const k of removed) {
         for (const ext of [".png", ".a11y.json"]) await rm(join(dest, k + ext), { force: true });
       }
-      return { accepted, removed };
+    },
+
+    async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
+      const plan = await store.planAccept(runId, keys);
+      await store.applyAccept(plan);
+      return { accepted: plan.accepted, removed: plan.removed };
     },
 
     async writeIntent(runId: string | undefined, key: string, note: string): Promise<string> {

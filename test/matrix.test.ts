@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { capture, realExec, type Exec } from "../src/capture.ts";
+import { spawn } from "node:child_process";
+import { capture, killProcessGroup, realExec, type Exec } from "../src/capture.ts";
 import { parseConfig } from "../src/config.ts";
 import { fingerprintId } from "../src/fingerprint.ts";
 import type { OpenMaestro } from "../src/maestro.ts";
@@ -115,9 +116,9 @@ test("variants: largeText sets the biggest text size, dark is a dark-only run, a
   const s = await capture(iosDeps(p, m), {});
   assert.deepEqual(s.runs!.map((r) => r.label), ["iPhone 17e", "iPhone 17e · largeText", "iPhone 17e · dark"]);
   assert.deepEqual(s.runs!.map((r) => r.screens.map((x) => x.key)), [["home", "home@dark"], ["home", "home@dark"], ["home"]]);
-  const sizes = m.calls.filter((c) => c.includes("content_size")).map((c) => c.split(" ").at(-1));
-  // pinned for every run once a variant changes it (the default run resets it too): 2 looks, 2 looks, 1 look
-  assert.deepEqual(sizes, ["large", "large", "accessibility-extra-extra-extra-large", "accessibility-extra-extra-extra-large", "large"]);
+  const sizes = m.calls.filter((c) => /content_size \S+$/.test(c)).map((c) => c.split(" ").at(-1));
+  // pinned for every run once a variant changes it (the default run resets it too): 2 looks, 2 looks, 1 look; then restored to the prior value (unreadable here: the default)
+  assert.deepEqual(sizes, ["large", "large", "accessibility-extra-extra-extra-large", "accessibility-extra-extra-extra-large", "large", "large"]);
   const metas = await Promise.all(s.runs!.map((r) => p.store.readRun(r.runId)));
   assert.deepEqual(metas.map((r) => r.fingerprint.variant), [undefined, "largeText", "dark"]);
   assert.equal(new Set(metas.map((r) => r.fingerprintId)).size, 3);
@@ -196,7 +197,7 @@ test("a hung Maestro flow times out; Maestro is closed and the device shut down"
 test("a failing flow shuts the device down, skips that device's other variants, and the batch is then unusable", async () => {
   const p = await project('["iPhone 17e", "iPhone 17 Pro"]', "variants: [dark]");
   const m = fakeMac(threeSims(), { failRunOn: "A" });
-  await assert.rejects(capture(iosDeps(p, m), {}), /Capture failed for 1 of 4 combination\(s\):\n {2}iPhone 17e: flow failed\nCaptured and kept: /);
+  await assert.rejects(capture(iosDeps(p, m), {}), /Capture failed for 2 of 4 combination\(s\):\n {2}iPhone 17e: flow failed\n {2}iPhone 17e · dark: skipped, iPhone 17e failed\nCaptured and kept: /);
   assert.deepEqual(sims(m, "shutdown"), ["A", "B"]);
   assert.equal(m.closed, 3, "every opened session was closed");
   // The unfinished run and the missing combinations mean no default run: a gate never passes on part of a matrix.
@@ -281,9 +282,9 @@ test("android variants: largeText is font_scale 1.3 and in the fingerprint, dark
   const p = await project("{ avd: Pixel_9, fontScale: 1 }", "variants: [largeText, dark]", androidApp);
   const f = fakeDroids(["Pixel_9"]);
   const s = await capture(droidDeps(p, f), {});
-  const scales = f.calls.filter((c) => c.includes("font_scale")).map((c) => c.split(" ").at(-1));
+  const scales = f.calls.filter((c) => c.includes("put system font_scale")).map((c) => c.split(" ").at(-1));
   assert.deepEqual(scales, ["1", "1.3", "1"]);
-  const night = f.calls.filter((c) => c.includes("uimode night")).map((c) => c.split(" ").at(-1));
+  const night = f.calls.filter((c) => /uimode night (yes|no)$/.test(c)).map((c) => c.split(" ").at(-1));
   assert.deepEqual(night, ["no", "no", "yes"]);
   const fps = (await Promise.all(s.runs!.map((r) => p.store.readRun(r.runId)))).map((r) => r.fingerprint);
   assert.deepEqual(fps.map((x) => x.platform === "android" && [x.fontScale, x.variant]), [[1, undefined], [1.3, "largeText"], [1, "dark"]]);
@@ -320,4 +321,120 @@ test("android: every adb command gets a timeout", async () => {
   const exec: Exec = (cmd, args, o) => (seen.push(o?.timeoutMs), f.exec(cmd, args, o));
   await capture(droidDeps(p, f, { exec, execTimeoutMs: 4000, bootTimeoutMs: 8000 }), {});
   assert.ok(seen.length > 10 && seen.every((ms) => ms === 4000 || ms === 8000), String(seen));
+});
+
+// --- Gate round 1 ---
+
+const DRIVER = "dev.mobile.maestro-driver-iosUITests.xctrunner";
+
+/** A fake Mac where opening Maestro on a simulator starts its driver, which keeps the fixed port until it is terminated or the simulator shuts down. */
+function withDrivers(m: ReturnType<typeof fakeMac>, opts: { immortal?: boolean } = {}) {
+  const drivers = new Set<string>();
+  const exec: Exec = async (cmd, args, o) => {
+    const line = [cmd, ...args].join(" ");
+    const owner = /^xcrun simctl spawn (\S+) launchctl list$/.exec(line)?.[1];
+    if (owner) return m.exec(cmd, args, o).then(() => (drivers.has(owner) ? `123\t0\tUIKitApplication:${DRIVER}[ab]\n` : ""));
+    if (cmd === "lsof") return m.exec(cmd, args, o).then(() => (drivers.size ? "123\n" : ""));
+    if (args[0] === "simctl" && args[1] === "terminate" && !opts.immortal) drivers.delete(args[2]!);
+    if (args[0] === "simctl" && args[1] === "shutdown") drivers.delete(args[2]!);
+    return m.exec(cmd, args, o);
+  };
+  const openMaestro: OpenMaestro = async (udid, o) => (drivers.add(udid), m.openMaestro(udid, o));
+  return { exec, openMaestro };
+}
+
+test("iOS matrix: Maestro's driver is stopped on a simulator the owner booted, so the next device's port check passes", async () => {
+  const p = await project('["iPhone 17e", "iPhone 17 Pro"]');
+  const all = threeSims();
+  all[0]!.booted = true; // the owner's: lookci never shuts it down, so only a terminate frees port 22087
+  const m = fakeMac(all);
+  const d = withDrivers(m);
+  const s = await capture(iosDeps(p, m, { exec: d.exec, openMaestro: d.openMaestro }), {});
+  assert.equal(s.runs?.length, 2);
+  assert.ok(m.calls.includes(`xcrun simctl terminate A ${DRIVER}`), m.calls.join("\n"));
+  assert.ok(m.calls.indexOf(`xcrun simctl terminate A ${DRIVER}`) < m.calls.indexOf("xcrun simctl boot B"));
+  assert.equal(all[0]!.booted, true);
+});
+
+test("iOS matrix: a driver that keeps the port after terminate is reported, not retried forever, and the next device is not captured against it", async () => {
+  const p = await project('["iPhone 17e", "iPhone 17 Pro"]');
+  const all = threeSims();
+  all[0]!.booted = true;
+  const m = fakeMac(all);
+  const d = withDrivers(m, { immortal: true });
+  await assert.rejects(
+    capture(iosDeps(p, m, { exec: d.exec, openMaestro: d.openMaestro, execTimeoutMs: 20, sleep: async () => {} }), {}),
+    /iPhone 17e: could not restore settings: .*still holds port 22087[\s\S]*iPhone 17 Pro: .*another booted simulator "iPhone 17e"/,
+  );
+});
+
+test("iOS: appearance and text size go back to what they were before, even when the flow failed, before the device is shut down", async () => {
+  const p = await project("iPhone 17e", "variants: [largeText]");
+  const m = fakeMac(threeSims(), { failRunOn: "A" });
+  const exec: Exec = async (cmd, args, o) => {
+    const prior = args.join(" ").match(/^simctl ui A (appearance|content_size)$/)?.[1];
+    if (prior) return m.exec(cmd, args, o).then(() => (prior === "appearance" ? "dark\n" : "extra-large\n"));
+    return m.exec(cmd, args, o);
+  };
+  await assert.rejects(capture(iosDeps(p, m, { exec }), {}), /flow failed/);
+  const restoreLook = m.calls.indexOf("xcrun simctl ui A appearance dark");
+  const restoreSize = m.calls.indexOf("xcrun simctl ui A content_size extra-large");
+  assert.ok(restoreLook > m.calls.lastIndexOf("xcrun simctl ui A appearance light"), "after the last pin");
+  assert.ok(restoreSize > 0 && restoreSize < m.calls.indexOf("xcrun simctl shutdown A"), m.calls.join("\n"));
+});
+
+test("android: font scale, night mode, app locale and demo mode go back to what they were, even when the flow failed, before the emulator is killed", async () => {
+  const p = await project("Pixel_9", "variants: [largeText]", androidApp);
+  const f = fakeDroids(["Pixel_9"]);
+  const exec: Exec = async (cmd, args, o) => {
+    const a = args.join(" ");
+    const out = a.endsWith("settings get system font_scale") ? "1.15\n"
+      : a.endsWith("cmd uimode night") ? "Night mode: yes\n"
+      : a.includes("get-app-locales") ? "Locales for com.example.demo for user 0 are [fr-FR]\n"
+      : a.endsWith("settings get global sysui_demo_allowed") ? "null\n"
+      : undefined;
+    if (out === undefined) return f.exec(cmd, args, o);
+    f.calls.push(a);
+    return out;
+  };
+  const openMaestro: OpenMaestro = async () => ({ async run() { throw new Error("flow failed"); }, hierarchy: async () => androidTree, async close() {} });
+  await assert.rejects(capture(droidDeps(p, f, { exec, openMaestro }), {}), /Pixel_9: flow failed\n {2}Pixel_9 · largeText: skipped, Pixel_9 failed/);
+  const at = f.calls.indexOf("-s emulator-5554 shell cmd uimode night yes");
+  assert.deepEqual(f.calls.slice(at, at + 5), [
+    "-s emulator-5554 shell cmd uimode night yes",
+    "-s emulator-5554 shell settings put system font_scale 1.15",
+    "-s emulator-5554 shell cmd locale set-app-locales com.example.demo --locales fr-FR",
+    "-s emulator-5554 shell am broadcast -a com.android.systemui.demo -e command exit",
+    "-s emulator-5554 shell settings delete global sysui_demo_allowed",
+  ]);
+  assert.ok(at > f.calls.lastIndexOf("-s emulator-5554 shell cmd uimode night no"), "after the last pin");
+  assert.ok(at < f.calls.indexOf("-s emulator-5554 emu kill"));
+});
+
+test("the failure count is per combination: a device that fails to prepare skips all of its variants, each named", async () => {
+  const p = await project("Pixel_9", "variants: [largeText, dark]", androidApp);
+  const f = fakeDroids(["Pixel_9"], { neverBoots: "Pixel_9" });
+  await assert.rejects(
+    capture(droidDeps(p, f, { bootTimeoutMs: 30 }), {}),
+    /Capture failed for 3 of 3 combination\(s\):\n {2}Pixel_9: .*did not finish booting[\s\S]*\n {2}Pixel_9 · largeText: skipped, Pixel_9 failed\n {2}Pixel_9 · dark: skipped, Pixel_9 failed$/,
+  );
+});
+
+test("a device that could not be shut down names every variant of the devices left uncaptured", async () => {
+  const p = await project('["iPhone 17e", "iPhone 17 Pro"]', "variants: [dark]");
+  const m = fakeMac(threeSims(), { failShutdown: "A" });
+  await assert.rejects(
+    capture(iosDeps(p, m), {}),
+    /Capture failed for 2 of 4 combination\(s\):\n {2}iPhone 17e: could not shut down: .*\n {2}iPhone 17 Pro: not booted, .*\n {2}iPhone 17 Pro · dark: not booted, /,
+  );
+});
+
+test("killProcessGroup kills the launcher's children too and returns once the group is gone", async () => {
+  // Like `emulator` -> `qemu-system-*`: a launcher that is not the process doing the work.
+  const child = spawn("sh", ["-c", "sleep 60 & wait"], { detached: true, stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 150));
+  process.kill(-child.pid!, 0); // the group is alive
+  await killProcessGroup(child.pid!);
+  assert.throws(() => process.kill(-child.pid!, 0), { code: "ESRCH" });
+  await killProcessGroup(child.pid!); // already gone is fine
 });

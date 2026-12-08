@@ -341,7 +341,7 @@ export async function annotatedScreen(store: Store, runId: string | undefined, s
 }
 
 /** Baseline | arrow | current. Findings are the baseline's own; a green check marks those the current screen no longer has. */
-export async function compareScreen(store: Store, runId: string | undefined, screen: string, masks?: string[]): Promise<Buffer> {
+export async function compareScreen(store: Store, runId: string | undefined, screen: string, masks?: string[], allow?: readonly string[]): Promise<Buffer> {
   const run = await store.finishedRun(runId);
   if (!(await store.baselineKeys(run.fingerprintId)).includes(screen)) {
     throw new Error(`No baseline for screen "${screen}" in run ${run.runId}; a human runs \`lookci accept\` first`);
@@ -351,8 +351,8 @@ export async function compareScreen(store: Store, runId: string | undefined, scr
   const png = await store.readScreen(run.runId, screen, "current");
   const current = { png, tree: treeOf(await store.readScreen(run.runId, screen, "a11y")) };
   const key = (f: Finding) => `${f.check}${f.rect}${f.note}`;
-  const was = reviewScreen(screen, before, { masks });
-  const now = new Set(reviewScreen(screen, current, { baseline: before, masks }).map(key));
+  const was = reviewScreen(screen, before, { masks, allow });
+  const now = new Set(reviewScreen(screen, current, { baseline: before, masks, allow }).map(key));
   return compare(before.png, png, {
     beforeFindings: marks(was),
     fixedRects: was.filter((f) => !now.has(key(f))).map((f) => f.rect),

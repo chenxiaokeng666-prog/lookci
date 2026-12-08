@@ -70,7 +70,7 @@ export type CaptureDeps = {
   openMaestro?: OpenMaestro;
   cwd?: string;
   /** Android only: start the emulator in the background (default: a detached spawn). Returns a way to kill that process. */
-  startEmulator?: (argv: string[]) => (() => void) | void;
+  startEmulator?: (argv: string[]) => (() => void | Promise<void>) | void;
   sleep?: (ms: number) => Promise<void>;
   /** D25: override `lookci.yml` `timeouts`, in ms. A command, a boot (boot, bootstatus, install, emulator start), a Maestro step. */
   execTimeoutMs?: number;
@@ -90,9 +90,21 @@ type Target = {
   fingerprint(variant?: Variant): Fingerprint;
   pin(look: "light" | "dark", variant?: Variant): Promise<void>;
   screenshot(file: string): Promise<void>;
+  /** After the device's last run, success or not: put back what `pin` changed and let go of what blocks the next device. Throws what it could not undo. */
+  release(): Promise<void>;
 };
 
-async function prepareIos(exec: Exec, config: Config, cwd: string, limits: Limits, name: string, booted: Booted): Promise<Target> {
+const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const MAESTRO_PORT = "22087";
+
+/** Runs every step, even after one fails; throws all the failures together. */
+async function allSteps(steps: (() => Promise<unknown>)[]): Promise<void> {
+  const errors: string[] = [];
+  for (const step of steps) await step().catch((e: unknown) => void errors.push(message(e)));
+  if (errors.length) throw new Error(errors.join("; "));
+}
+
+async function prepareIos(exec: Exec, config: Config, cwd: string, limits: Limits, name: string, booted: Booted, sleep: (ms: number) => Promise<void>): Promise<Target> {
   const sims = JSON.parse(await exec("xcrun", ["simctl", "list", "devices", "available", "-j"])) as SimList;
   const device = pickDevice(sims, { ...config.device.ios!, name });
   const { udid } = device;
@@ -126,18 +138,36 @@ async function prepareIos(exec: Exec, config: Config, cwd: string, limits: Limit
     arch: arch(),
   };
   await exec("xcrun", ["simctl", "install", udid, resolve(cwd, config.app.ios!)], { timeoutMs: limits.bootMs });
+  // What `pin` will change, read first so `release` can put it back. A value we can't read falls back to the simulator's default.
+  const ui = (key: string) => exec("xcrun", ["simctl", "ui", udid, key]).then((out) => out.trim(), () => "");
+  const varies = config.variants.includes("largeText");
+  const priorLook = /^(light|dark)$/.exec(await ui("appearance"))?.[0] ?? "light";
+  const priorText = varies ? (/^[a-z-]+$/.exec(await ui("content_size"))?.[0] ?? DEFAULT_TEXT) : undefined;
   return {
     id: udid,
     fingerprint: (variant) => ({ ...base, ...(variant && { variant }) }),
     async pin(look, variant) {
       const { locale, reduceMotion } = config.determinism;
       // The text size is pinned only when a variant changes it, and then in every run, so largeText never leaks into the next one.
-      const textSize = config.variants.includes("largeText") ? (variant === "largeText" ? LARGE_TEXT : DEFAULT_TEXT) : undefined;
+      const textSize = varies ? (variant === "largeText" ? LARGE_TEXT : DEFAULT_TEXT) : undefined;
       for (const argv of determinismCommands(udid, { appearance: look, locale, reduceMotion, ...(textSize && { textSize }) })) await exec("xcrun", ["simctl", ...argv]);
     },
     async screenshot(file) {
       await exec("xcrun", ["simctl", "io", udid, "screenshot", file]);
     },
+    release: () =>
+      allSteps([
+        () => exec("xcrun", ["simctl", "ui", udid, "appearance", priorLook]),
+        ...(priorText ? [() => exec("xcrun", ["simctl", "ui", udid, "content_size", priorText])] : []),
+        // Maestro's driver outlives its session and keeps port 22087 on a simulator we don't shut down; the next device's check would fail on it.
+        async () => {
+          await exec("xcrun", ["simctl", "terminate", udid, MAESTRO_DRIVER]).catch(() => {}); // not running is fine
+          // shortcut: a missing or failing `lsof` counts as "free"; upgrade if a platform without it must hand over devices.
+          for (const end = Date.now() + limits.execMs; (await exec("lsof", ["-nP", `-iTCP:${MAESTRO_PORT}`, "-sTCP:LISTEN", "-t"]).catch(() => "")).trim(); await sleep(500)) {
+            if (Date.now() >= end) throw new Error(`Maestro's driver still holds port ${MAESTRO_PORT} ${seconds(limits.execMs)} after it was stopped on ${udid}`);
+          }
+        },
+      ]),
   };
 }
 
@@ -148,12 +178,32 @@ function sdkTool(...path: string[]): string {
   return existsSync(file) ? file : path.at(-1)!;
 }
 
+/**
+ * SIGKILLs a whole process group and waits until it is gone. `emulator` is only a launcher: the `qemu-system-*` it starts is a child in the same group,
+ * and killing the launcher alone leaves it running headless. Exported for the test.
+ */
+export async function killProcessGroup(pid: number, waitMs = 5000): Promise<void> {
+  const gone = (signal: "SIGKILL" | 0) => {
+    try {
+      process.kill(-pid, signal);
+      return false;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ESRCH") return true;
+      throw e;
+    }
+  };
+  if (gone("SIGKILL")) return;
+  for (const end = Date.now() + waitMs; !gone(0); await realSleep(50)) {
+    if (Date.now() >= end) throw new Error(`Emulator process group ${pid} is still running after SIGKILL`);
+  }
+}
+
 const realStartEmulator = (argv: string[]) => {
-  // Detached and silent so it survives a crash of lookci; capture shuts down what it started. Never a window (the owner is working).
+  // Detached (its own process group) and silent so it survives a crash of lookci; capture shuts down what it started. Never a window (the owner is working).
   const child = spawn(sdkTool("emulator", "emulator"), argv, { detached: true, stdio: "ignore" });
   child.on("error", () => {}); // a missing binary surfaces as "did not appear" below
   child.unref();
-  return () => void child.kill();
+  return () => (child.pid === undefined ? Promise.resolve() : killProcessGroup(child.pid));
 };
 
 async function prepareAndroid(deps: CaptureDeps, exec: Exec, config: Config, cwd: string, limits: Limits, avd: string, booted: Booted): Promise<Target> {
@@ -178,7 +228,7 @@ async function prepareAndroid(deps: CaptureDeps, exec: Exec, config: Config, cwd
     let serial: string | undefined;
     // Set before waiting: an emulator that never finishes booting is still shut down. `emu kill` needs the serial; before it is known, kill the process.
     booted.stop = async () => {
-      if (!serial) return void killProcess?.();
+      if (!serial) return void (await killProcess?.());
       await exec(adb, ["-s", serial, "emu", "kill"]);
       for (const deadline = Date.now() + limits.execMs; android.emulatorSerials(await exec(adb, ["devices"])).includes(serial); await sleep(1000)) {
         if (Date.now() >= deadline) throw new Error(`Emulator "${avd}" (${serial}) is still up after \`emu kill\`.`);
@@ -200,6 +250,14 @@ async function prepareAndroid(deps: CaptureDeps, exec: Exec, config: Config, cwd
   const props = android.parseGetprop(await shell(id, "getprop"));
   const density = android.parseDensity(await shell(id, "wm", "density"));
   await exec(adb, android.installCommand(id, resolve(cwd, app.apk)), { timeoutMs: bootMs });
+  // What `pin` changes device-wide, read first so `release` can put it back (the settings outlive the run in the AVD's userdata). An unreadable value falls back to "not set".
+  const [fontScale0, night, locales, demoAllowed] = await Promise.all(android.priorCommands(id, app.package).map((argv) => exec(adb, argv).catch(() => "")));
+  const font = android.parseSetting(fontScale0!);
+  const demo = android.parseSetting(demoAllowed!);
+  const prior: android.AndroidPrior = {
+    night: android.parseNight(night!), locales: android.parseAppLocales(locales!),
+    ...(font !== undefined && { fontScale: font }), ...(demo !== undefined && { demoAllowed: demo }),
+  };
   return {
     id,
     density,
@@ -222,6 +280,7 @@ async function prepareAndroid(deps: CaptureDeps, exec: Exec, config: Config, cwd
     async screenshot(file) {
       for (const argv of android.screenshotCommands(id, file)) await exec(adb, argv);
     },
+    release: () => allSteps(android.restoreCommands(id, app.package, prior).map((argv) => () => exec(adb, argv))),
   };
 }
 
@@ -335,24 +394,34 @@ async function captureAll(deps: CaptureDeps, req: CaptureRequest): Promise<Captu
 
   const runs: CaptureSummary[] = [];
   const failures: string[] = [];
+  const sleep = deps.sleep ?? realSleep;
+  const labelOf = (name: string, variant?: Variant) => (variant ? `${name} · ${variant}` : name);
   let stuck: string | undefined; // a device lookci booted and could not shut down
   for (const name of devices) {
     if (stuck) {
-      failures.push(`${name}: not booted, ${stuck}`);
+      for (const variant of variants) failures.push(`${labelOf(name, variant)}: not booted, ${stuck}`);
       continue;
     }
     const booted: Booted = {};
-    let label = name;
+    let target: Target | undefined;
+    let next = 0; // the combination in progress; after a throw it and every later one of this device is uncaptured
     try {
-      const target = platform === "ios"
-        ? await prepareIos(exec, config, cwd, limits, name, booted)
+      target = platform === "ios"
+        ? await prepareIos(exec, config, cwd, limits, name, booted, sleep)
         : await prepareAndroid(deps, exec, config, cwd, limits, name, booted);
-      for (const variant of variants) {
-        label = variant ? `${name} · ${variant}` : name;
-        runs.push(await runVariant(target, variant));
-      }
+      for (; next < variants.length; next++) runs.push(await runVariant(target, variants[next]));
     } catch (e) {
-      failures.push(`${label}: ${message(e)}`);
+      const first = labelOf(name, variants[next]);
+      failures.push(`${first}: ${message(e)}`);
+      for (const variant of variants.slice(next + 1)) failures.push(`${labelOf(name, variant)}: skipped, ${first} failed`);
+    }
+    // Always, before the device is shut down or handed to the next one: its settings persist, and Maestro's driver holds a fixed port.
+    if (target) {
+      try {
+        await target.release();
+      } catch (e) {
+        failures.push(`${name}: could not restore settings: ${message(e)}`);
+      }
     }
     if (booted.stop) {
       try {
@@ -363,10 +432,12 @@ async function captureAll(deps: CaptureDeps, req: CaptureRequest): Promise<Captu
       }
     }
   }
-  if (failures.length)
+  if (failures.length) {
+    const missing = planned - runs.length; // every uncaptured combination, not every failing device
     throw new Error(
-      `Capture failed for ${failures.length} of ${planned} combination(s):\n${failures.map((f) => `  ${f}`).join("\n")}` +
+      `${missing ? `Capture failed for ${missing} of ${planned} combination(s)` : `Captured all ${planned} combination(s), but cleanup failed`}:\n${failures.map((f) => `  ${f}`).join("\n")}` +
         (runs.length ? `\nCaptured and kept: ${runs.map((r) => `${r.runId} (${r.label})`).join(", ")}` : ""),
     );
+  }
   return batch ? { ...runs[0]!, batch: batch.id, runs } : runs[0]!;
 }

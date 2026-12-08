@@ -105,9 +105,11 @@ export function createServer(deps: ServerDeps): McpServer {
     guard(async (args) => {
       const image = (png: Buffer): ToolResult => ({ content: [{ type: "image", data: png.toString("base64"), mimeType: "image/png" }] });
       if (args.kind === "annotated" || args.kind === "compare") {
-        const masks = (await deps.getConfig())?.determinism.masks;
-        if (args.kind === "compare") return image(await compareScreen(store, args.runId, args.screen, masks));
-        const r = await reviewRun(store, { runId: args.runId, masks, screens: [args.screen] });
+        const config = await deps.getConfig();
+        const masks = config?.determinism.masks;
+        const allow = config?.style.allow; // the same drops as `review`, so badge numbers match its output
+        if (args.kind === "compare") return image(await compareScreen(store, args.runId, args.screen, masks, allow));
+        const r = await reviewRun(store, { runId: args.runId, masks, allow, screens: [args.screen] });
         return image(await annotatedScreen(store, r.runId, args.screen, r.findings));
       }
       const data = await store.readScreen(args.runId, args.screen, args.kind);

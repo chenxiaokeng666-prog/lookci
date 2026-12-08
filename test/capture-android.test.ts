@@ -111,7 +111,7 @@ test("two appearances on Android: name and name@dark, determinism pinned before 
   const f = fakeDroid();
   const s = await capture(deps(f, p), { screens: ["chat"] });
   assert.deepEqual(s.screens.map((x) => x.key), ["chat", "chat@dark"]);
-  const nights = f.calls.filter((c) => c.includes("uimode night"));
+  const nights = f.calls.filter((c) => /uimode night (yes|no)$/.test(c)); // the pins, not the prior read or the restore
   assert.deepEqual(nights.map((c) => c.split(" ").at(-1)), ["no", "yes"]);
 });
 

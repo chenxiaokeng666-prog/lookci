@@ -163,12 +163,15 @@ async function main(argv: string[]): Promise<number | "serving"> {
     }
     case "accept": {
       // No --run on a matrix capture accepts every run of it, each into its own device's baselines (D25).
+      // All or nothing: every run (and every --screen key against each) is checked before any baseline is touched.
       const runs = await store.targetRuns(values.run);
-      for (const run of runs) {
-        const { accepted, removed } = await store.accept(run.runId, list(values.screen));
-        const head = runs.length > 1 ? `${runLabel(run)}: ` : "";
-        console.log(`${head}Accepted ${accepted.length} screen(s): ${accepted.join(", ")}`);
-        if (removed.length) console.log(`${head}Removed ${removed.length} obsolete baseline(s): ${removed.join(", ")}`);
+      const plans = [];
+      for (const run of runs) plans.push(await store.planAccept(run.runId, list(values.screen)));
+      for (const plan of plans) {
+        await store.applyAccept(plan);
+        const head = runs.length > 1 ? `${runLabel(plan.meta)}: ` : "";
+        console.log(`${head}Accepted ${plan.accepted.length} screen(s): ${plan.accepted.join(", ")}`);
+        if (plan.removed.length) console.log(`${head}Removed ${plan.removed.length} obsolete baseline(s): ${plan.removed.join(", ")}`);
       }
       return 0;
     }

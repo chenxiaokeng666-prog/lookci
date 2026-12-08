@@ -68,6 +68,37 @@ export function determinismCommands(serial: string, s: AndroidSettings): string[
   ].map((argv) => ["-s", serial, ...argv]);
 }
 
+/** What lookci is about to change on the device, read first so it can be put back (D25). Unset means "not set before". */
+export type AndroidPrior = { fontScale?: string; night: "yes" | "no" | "auto"; locales: string; demoAllowed?: string };
+
+/** `settings get` prints `null` when the key was never set. */
+export const parseSetting = (out: string): string | undefined => (/^(|null)$/.test(out.trim()) ? undefined : out.trim());
+/** `cmd uimode night` prints `Night mode: yes|no|auto`. */
+export const parseNight = (out: string): AndroidPrior["night"] => (/\b(yes|no|auto)\b/i.exec(out)?.[1]?.toLowerCase() as AndroidPrior["night"] | undefined) ?? "auto";
+/** `cmd locale get-app-locales <pkg>` prints `Locales for <pkg> for user 0 are [en-US,fr-FR]`. */
+export const parseAppLocales = (out: string): string => /\[([^\]]*)\]/.exec(out)?.[1]?.trim() ?? "";
+
+/** The reads that fill an `AndroidPrior`, in this order: font scale, night mode, app locales, demo allowed. */
+export const priorCommands = (serial: string, pkg: string): string[][] =>
+  [
+    ["shell", "settings", "get", "system", "font_scale"],
+    ["shell", "cmd", "uimode", "night"],
+    ["shell", "cmd", "locale", "get-app-locales", pkg],
+    ["shell", "settings", "get", "global", "sysui_demo_allowed"],
+  ].map((argv) => ["-s", serial, ...argv]);
+
+/** Undo `determinismCommands`' device-wide changes. Night mode first (it drops demo mode anyway), then demo `exit`, then `sysui_demo_allowed`. */
+export function restoreCommands(serial: string, pkg: string, prior: AndroidPrior): string[][] {
+  const put = (table: string, key: string, value: string | undefined) => (value === undefined ? ["shell", "settings", "delete", table, key] : ["shell", "settings", "put", table, key, value]);
+  return [
+    ["shell", "cmd", "uimode", "night", prior.night],
+    put("system", "font_scale", prior.fontScale),
+    ["shell", "cmd", "locale", "set-app-locales", pkg, ...(prior.locales ? ["--locales", prior.locales] : [])],
+    [...DEMO, "exit"],
+    put("global", "sysui_demo_allowed", prior.demoAllowed),
+  ].map((argv) => ["-s", serial, ...argv]);
+}
+
 export const installCommand = (serial: string, apk: string): string[] => ["-s", serial, "install", "-r", apk];
 
 const REMOTE_SHOT = "/data/local/tmp/lookci-shot.png";

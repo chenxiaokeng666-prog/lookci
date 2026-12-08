@@ -224,6 +224,24 @@ test("review reads style.allow from the config: an allowed check's findings are 
   assert.match(textOf(await call("review", { runId, screens: ["slop"], checks: ["emoji-icon", "vague-error"] })), /^2 checks, 0 findings/);
 });
 
+test("screen annotated and compare apply style.allow like review: allowed findings are not drawn", async () => {
+  let allow: string[] = [];
+  const { store, call, textOf } = await connect(async () => ({ style: { allow }, determinism: { masks: [] } }) as unknown as Awaited<ReturnType<Parameters<typeof createServer>[0]["getConfig"]>>);
+  const emoji: A11yNode = { role: "other", frame: { x: 0, y: 0, width: 390, height: 844 }, children: [{ role: "text", label: "🔥", frame: { x: 20, y: 100, width: 44, height: 44 } }] };
+  const runId = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(runId, "slop", { png: png(390, 844, [255, 255, 255]), tree: emoji, stable: true });
+  await store.finishRun(runId);
+  assert.match(textOf(await call("review", { runId, screens: ["slop"] })), /emoji-icon/);
+  const image = async (kind: string) => (await call("screen", { screen: "slop", kind, runId })).content as { data: string }[];
+  const white = (data: string) => PNG.sync.read(Buffer.from(data, "base64")).data.every((v) => v === 255);
+  assert.equal(white((await image("annotated"))[0]!.data), false, "the finding is drawn");
+  await store.accept(runId);
+  const drawn = (await image("compare"))[0]!.data;
+  allow = ["emoji-icon"];
+  assert.equal(white((await image("annotated"))[0]!.data), true, "allowed: nothing drawn, so badge numbers match review");
+  assert.notEqual((await image("compare"))[0]!.data, drawn, "compare drops the allowed finding too");
+});
+
 test("D25: diff, review and audit cover every run of a matrix capture under a device header; a run id picks one", async () => {
   const { store, call, textOf } = await connect();
   const batch = { id: "2000-01-01T00-00-00-000Z", size: 2 };

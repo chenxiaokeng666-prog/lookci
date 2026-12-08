@@ -5,6 +5,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
+import { fingerprintId } from "../src/fingerprint.ts";
 import { openStore } from "../src/store.ts";
 import { png } from "./helpers.ts";
 
@@ -225,4 +226,30 @@ test("D25: with a matrix capture, diff and accept cover every device's run; --ru
   assert.match(a.out, /iPhone 17e: Accepted 1 screen[\s\S]*iPhone 17 Pro Max: Accepted 1 screen/);
   assert.equal(run(dir, "diff").code, 0);
   assert.equal(run(dir, "diff", "--run", ids[0]!).out.includes("##"), false);
+});
+
+test("accept across a batch is all or nothing: a --screen key missing from any run changes no baseline; home@dark names home in a dark-variant run", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const batch = { id: "2000-01-01T00-00-00-000Z", size: 2 };
+  const make = async (variant: "dark" | undefined, keys: string[]) => {
+    const fingerprint = { ...fp, ...(variant && { variant }) };
+    const runId = await store.createRun({ fingerprint, partial: false, batch });
+    for (const k of keys) await store.writeScreen(runId, k, { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+    await store.finishRun(runId);
+    return fingerprintId(fingerprint);
+  };
+  const plain = await make(undefined, ["home", "home@dark"]);
+  const dark = await make("dark", ["home"]);
+
+  const bad = run(dir, "accept", "--screen", "home,nope");
+  assert.equal(bad.code, 2, bad.out);
+  assert.match(bad.out, /has no screen\(s\): nope/);
+  assert.deepEqual([await store.baselineKeys(plain), await store.baselineKeys(dark)], [[], []], "nothing copied before the bad key was found");
+
+  // In the dark-variant run every screen is dark, so `home@dark` is its `home`: one --screen list fits the whole batch.
+  const ok = run(dir, "accept", "--screen", "home@dark");
+  assert.equal(ok.code, 0, ok.out);
+  assert.deepEqual(await store.baselineKeys(plain), ["home@dark"]);
+  assert.deepEqual(await store.baselineKeys(dark), ["home"]);
 });

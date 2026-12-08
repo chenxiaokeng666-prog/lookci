@@ -71,7 +71,7 @@ lookci review          # local HTML page with baseline / current / diff
 | `diff [--run <id>] [--json]` | compare with baselines; text by default or JSON with `--json`; exit 1 on any change |
 | `review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,emoji-icon,placeholder-copy,vague-error]` | print findings (with cached swarm verdicts) and write `review.html` in the run folder |
 | `audit [--run <id>] [--json]` | check for missing labels, small targets and truncated text; output text or JSON ([rules](docs/audit.md)) |
-| `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only) |
+| `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only); across a matrix batch it is all or nothing, and in a `dark` variant run `home@dark` means `home` |
 | `mcp` | MCP server on stdio |
 
 **Exit codes:** `0` means success (no changes or findings for `diff` or `audit`), `1` means changes or findings, and `2` means an error.
