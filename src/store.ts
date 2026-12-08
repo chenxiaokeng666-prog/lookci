@@ -182,14 +182,20 @@ export function openStore(root = ".lookci") {
 
 export type Store = ReturnType<typeof openStore>;
 
-/** Frames (in image pixels) of masked accessibility ids. Scale = image width / screen width in points. */
-export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number): Frame[] {
+/** Scale from screen points to image pixels. Some captures have an empty root frame. */
+export function pixelScale(tree: A11yNode, imageWidth: number): number {
   let screenWidth = tree.frame.width;
   if (screenWidth <= 0) {
     const maxW = (n: A11yNode): number => Math.max(n.frame.width, ...(n.children?.map(maxW) ?? [0]));
     screenWidth = maxW(tree);
   }
-  const scale = screenWidth > 0 ? imageWidth / screenWidth : 1;
+  return screenWidth > 0 && imageWidth > 0 ? imageWidth / screenWidth : 1;
+}
+
+/** Frames (in image pixels) of masked accessibility ids. */
+export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number): Frame[] {
+  if (ids.size === 0) return [];
+  const scale = pixelScale(tree, imageWidth);
   const out: Frame[] = [];
   const walk = (n: A11yNode) => {
     if (n.id && ids.has(n.id)) {
@@ -202,7 +208,7 @@ export function maskRects(tree: A11yNode, ids: Set<string>, imageWidth: number):
 }
 
 /** The tree without masked elements and everything inside them. */
-function stripMasked(n: A11yNode, ids: Set<string>): A11yNode {
+export function stripMasked(n: A11yNode, ids: Set<string>): A11yNode {
   if (n.id && ids.has(n.id)) return { role: "other", frame: n.frame };
   const children = n.children?.filter((c) => !(c.id && ids.has(c.id))).map((c) => stripMasked(c, ids));
   return children ? { ...n, children } : n;

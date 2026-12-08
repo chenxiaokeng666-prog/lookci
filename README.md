@@ -19,7 +19,7 @@ profile   unchanged
 onboarding-2  NEW (no baseline)
 ```
 
-4. Gives coding agents the same loop over **MCP**: `capture`, `diff`, `screen`, `audit`, `explain_intent`. There is no approve tool: an agent explains, a human accepts.
+4. Gives coding agents the same loop over **MCP**: `capture`, `diff`, `screen`, `audit`, `review`, `explain_intent`. There is no approve tool: an agent explains, a human accepts.
 
 lookci never builds your app. Point it at the `.app` your CI or Xcode already produces.
 

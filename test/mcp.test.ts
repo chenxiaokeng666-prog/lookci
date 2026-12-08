@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { A11yNode } from "../src/a11y.ts";
+import { fingerprintId } from "../src/fingerprint.ts";
 import { createServer } from "../src/mcp.ts";
 import { openStore } from "../src/store.ts";
 import { png } from "./helpers.ts";
@@ -35,10 +36,75 @@ async function connect() {
   return { client, store, runId, captured, call, textOf };
 }
 
-test("exposes exactly the five M1 tools and never an approve/accept tool", async () => {
+test("exposes exactly the six tools and never an approve/accept tool", async () => {
   const { client } = await connect();
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["audit", "capture", "diff", "explain_intent", "screen"]);
+  assert.deepEqual(names, ["audit", "capture", "diff", "explain_intent", "review", "screen"]);
+});
+
+test("review runs the four checks over the stored run and says when pixel had no baseline", async () => {
+  const { call, textOf } = await connect();
+  assert.equal(
+    textOf(await call("review")),
+    [
+      "4 checks, 2 findings",
+      "home  error  a11y   0,0 10×10 pt  button has no label",
+      "home  warn   a11y   0,0 10×10 pt  button target 10×10 pt, under 44",
+      "pixel skipped, no baseline: home",
+    ].join("\n"),
+  );
+});
+
+test("review keeps readable screen findings when trees and images are damaged, and says which checks it skipped", async () => {
+  const root = join(await mkdtemp(join(tmpdir(), "lookci-mcp-")), ".lookci");
+  const store = openStore(root);
+  const keys = ["about", "home", "profile", "layout", "broken", "settings"];
+  const shot = { png: png(10, 10, [255, 255, 255]), tree, stable: true };
+  const first = await store.createRun({ fingerprint: fp, partial: false });
+  for (const k of keys.slice(0, -1)) await store.writeScreen(first, k, shot);
+  await store.finishRun(first);
+  await store.accept(first);
+  const runId = await store.createRun({ fingerprint: fp, partial: false });
+  for (const k of keys) await store.writeScreen(runId, k, shot);
+  await store.finishRun(runId);
+  await writeFile(join(root, "runs", runId, "about.a11y.json"), "{ truncated");
+  await writeFile(join(root, "runs", runId, "broken.a11y.json"), "null");
+  await writeFile(join(root, "runs", runId, "layout.png"), "broken image");
+  await writeFile(join(root, "baselines", fingerprintId(fp), "profile.a11y.json"), "{ truncated");
+  await rm(join(root, "runs", runId, "settings.png"));
+  const server = createServer({ store, getConfig: async () => undefined, capture: async () => ({ runId, screens: [] }) });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "test", version: "0" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const r = await client.callTool({ name: "review", arguments: {} });
+  assert.notEqual(r.isError, true);
+  const audit = (s: string) => [
+    `${s.padEnd(8)}  error  a11y   0,0 10×10 pt  button has no label`,
+    `${s.padEnd(8)}  warn   a11y   0,0 10×10 pt  button target 10×10 pt, under 44`,
+  ];
+  assert.equal(
+    (r.content as { text: string }[])[0]!.text,
+    [
+      "4 checks, 8 findings",
+      ...audit("home"),
+      ...audit("layout"),
+      ...audit("profile"),
+      ...audit("settings"),
+      "all checks skipped, unreadable a11y tree: about, broken",
+      "pixel skipped, unreadable current PNG: layout",
+      "pixel skipped, unreadable baseline: profile",
+      "pixel skipped, no baseline: settings",
+    ].join("\n"),
+  );
+});
+
+test("review makes an unreadable run visibly different from a clean run", async () => {
+  const { store, runId, call, textOf } = await connect();
+  await writeFile(join(store.root, "runs", runId, "home.a11y.json"), "null");
+  assert.equal(textOf(await call("review")), [
+    "Review incomplete, 0 findings",
+    "all checks skipped, unreadable a11y tree: home",
+  ].join("\n"));
 });
 
 test("capture passes its arguments through and summarises the run", async () => {
