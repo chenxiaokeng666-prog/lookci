@@ -1,0 +1,90 @@
+# Example GitHub Actions workflow: copy to .github/workflows/lookci.yml and edit the marked lines.
+#
+# Baselines are stored per device fingerprint (platform, device, iOS runtime, Xcode, macOS, CPU arch).
+# A baseline accepted on your Mac will not match this runner, so the runner needs its own:
+#   1. In .gitignore, replace `.lookci/` with these two lines (git can't un-ignore inside an ignored folder):
+#        .lookci/*
+#        !.lookci/baselines/
+#   2. Run this workflow by hand with "seed baselines" ticked. It captures, accepts, and uploads
+#      `.lookci/baselines` as an artifact.
+#   3. Download that artifact, review the PNGs, and commit them under `.lookci/baselines/`.
+# Pin `runs-on` to a fixed image (e.g. macos-15) and `device.ios.runtime` in lookci.yml. Image updates
+# can still drop your Xcode or bump macOS, which changes the fingerprint: diff then reports every screen as NEW, so reseed.
+name: lookci
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Seed baselines (capture + accept, upload them as an artifact)"
+        type: boolean
+        default: false
+
+jobs:
+  visual:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4 # Maestro needs Java 17+
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro and lookci
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          npm i -g github:ychetra/lookci
+
+      # Pin Xcode: its version is part of the fingerprint, and the image's default changes often.
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app # edit: an Xcode on your runner image
+
+      # lookci never builds your app. Build a simulator .app the same way your CI already does.
+      # The output path must match `app.ios` in lookci.yml. React Native / Flutter: run your usual
+      # simulator build (e.g. `flutter build ios --simulator --debug`) instead.
+      - name: Build the app for the simulator
+        run: |
+          xcodebuild -scheme MyApp \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build \
+            build
+
+      # lookci boots the simulator named in lookci.yml (device.ios.name); it must exist on this image.
+      - name: Capture and diff
+        if: ${{ !inputs.seed }}
+        # On a diff, also write review.html (baseline / current / diff) into the run folder.
+        run: lookci capture && lookci diff || { lookci review || true; exit 1; }
+
+      - name: Upload the run for review
+        if: ${{ failure() && !inputs.seed }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lookci-runs
+          # review.html links to ../../baselines, so upload both folders
+          path: |
+            .lookci/runs
+            .lookci/baselines
+          include-hidden-files: true # .lookci is hidden; upload-artifact v4.4+ skips hidden files by default
+          retention-days: 14
+
+      - name: Seed baselines
+        if: ${{ inputs.seed }}
+        run: lookci capture && lookci accept
+
+      - name: Upload baselines to commit
+        if: ${{ inputs.seed }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lookci-baselines
+          path: .lookci/baselines
+          include-hidden-files: true
+          if-no-files-found: error
