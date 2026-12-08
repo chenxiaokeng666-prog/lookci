@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { auditA11y, diffA11y, type A11yNode } from "../src/a11y.ts";
+import { auditA11y, clippedElements, copySlop, diffA11y, insetViolations, overlappingTargets, type A11yNode } from "../src/a11y.ts";
 
 const f = (x: number, y: number, width = 100, height = 44) => ({ x, y, width, height });
 const screen = (children: A11yNode[]): A11yNode => ({ role: "other", frame: f(0, 0, 390, 844), children });
@@ -76,4 +76,87 @@ test("elements with different ids never pair up, by label or by position", () =>
   assert.deepEqual(kinds, ["added", "removed"]);
   const unlabeled = (id: string) => ({ role: "button", id, frame: f(0, 100) });
   assert.deepEqual(diffA11y(screen([unlabeled("save")]), screen([unlabeled("delete")])).map((c) => c.kind).sort(), ["added", "removed"]);
+});
+
+// New rules: insets, clipped, overlap, copy slop. Frames are iOS points on a 390×844 screen.
+const el = (role: string, label: string | undefined, x: number, y: number, width: number, height: number, children?: A11yNode[]): A11yNode => ({
+  role, ...(label !== undefined && { label }), frame: { x, y, width, height }, ...(children && { children }),
+});
+
+test("insets: a leaf mostly inside the top 47 pt or bottom 34 pt is flagged; a header bar with children, rest-state content and small screens are not", () => {
+  const tree = screen([
+    el("text", "Clock", 150, 10, 90, 20), // inside the status bar
+    el("button", "Home", 20, 820, 100, 20), // inside the home-indicator band
+    el("text", "Title", 20, 60, 200, 30), // below the status bar
+    el("button", "Back", 8, 44, 44, 44), // 3 of 44 pt inside: under the 50% line
+    el("other", "Header", 0, 0, 390, 90, [el("text", "Inbox", 20, 55, 100, 24)]), // the bar's background runs under the status bar
+    el("text", "Scrolled out", 20, -80, 100, 20),
+  ]);
+  assert.deepEqual(insetViolations(tree).map((v) => [v.element.label, v.band, v.inside]), [["Clock", "top", 20], ["Home", "bottom", 20]]);
+  assert.deepEqual(insetViolations({ ...tree, frame: f(0, 0, 375, 667) }), [], "no notch or home indicator below 800 pt tall: bands unknown");
+  assert.deepEqual(insetViolations({ ...tree, frame: f(0, 0, 0, 0) }), [], "unknown screen size");
+});
+
+test("clipped: a leaf past its labelled parent or the screen's side edge by more than 2 pt is flagged; offscreen, vertical and unlabelled-parent cases are not", () => {
+  const tree = screen([
+    el("button", "Subscribe now", 20, 100, 120, 44, [el("text", "Subscribe now", 24, 110, 140, 20)]), // 24 pt past the button's right edge
+    el("text", "Cut off", 380, 200, 60, 20), // 50 pt past the screen
+    el("button", "Fits", 20, 300, 120, 44, [el("text", "Fits", 24, 310, 100, 20)]),
+    el("text", "Off right", 400, 400, 60, 20), // fully offscreen: scrolled content
+    el("text", "Under fold", 20, 830, 100, 40), // vertical overhang at the screen edge is scrolling
+    el("other", undefined, 0, 500, 100, 40, [el("text", "Anonymous parent", 90, 500, 100, 20)]), // unlabelled container: may scroll
+    el("text", "Edge", 291, 600, 100, 20), // 1 pt over: rounding
+  ]);
+  assert.deepEqual(clippedElements(tree).map((c) => [c.element.label, c.edge, c.by, c.of]), [
+    ["Subscribe now", "right", 24, "parent"],
+    ["Cut off", "right", 50, "screen"],
+  ]);
+});
+
+test("overlap: sibling controls intersecting by more than 2 pt on both axes and 16 pt² are flagged; touching, nested and non-interactive ones are not", () => {
+  const tree = screen([
+    el("button", "Save", 20, 100, 100, 44),
+    el("button", "Cancel", 100, 110, 100, 44), // 20×34 overlap
+    el("button", "Next", 200, 110, 100, 44), // touches Cancel at x=200
+    el("button", "Edge", 299, 110, 100, 44), // 1 pt over Next: rounding
+    el("button", "Row", 20, 300, 350, 60, [el("button", "Inner", 30, 310, 40, 40)]), // nested, not siblings
+    el("text", "Label", 20, 100, 100, 44), // not interactive
+  ]);
+  assert.deepEqual(overlappingTargets(tree).map((o) => [o.a.label, o.b.label, o.rect]), [["Save", "Cancel", { x: 100, y: 110, width: 20, height: 34 }]]);
+});
+
+test("copy slop: emoji-only labels, placeholder data and vague errors are found; real copy is clean", () => {
+  const tree = screen([
+    el("button", "🔥", 0, 0, 44, 44),
+    el("button", "👍🏽 ", 0, 50, 44, 44),
+    el("text", "Lorem ipsum dolor sit amet", 0, 100, 300, 20),
+    el("text", "Welcome back, John Doe", 0, 130, 300, 20),
+    el("text", "TODO: write copy", 0, 160, 300, 20),
+    el("text", "example@email.com", 0, 190, 300, 20),
+    el("text", "Untitled", 0, 220, 300, 20),
+    el("text", "Something went wrong", 0, 250, 300, 20),
+    el("text", "An error occurred while saving", 0, 280, 300, 20),
+    el("text", "Error", 0, 310, 300, 20),
+    el("text", "$0.00", 0, 340, 100, 20),
+    el("text", "$0.00", 0, 370, 100, 20),
+    el("text", "$0.00", 0, 400, 100, 20),
+  ]);
+  assert.deepEqual(copySlop(tree).map((s) => [s.rule, s.element.label]), [
+    ["emoji-icon", "🔥"], ["emoji-icon", "👍🏽 "],
+    ["placeholder-copy", "Lorem ipsum dolor sit amet"], ["placeholder-copy", "Welcome back, John Doe"],
+    ["placeholder-copy", "TODO: write copy"], ["placeholder-copy", "example@email.com"], ["placeholder-copy", "Untitled"],
+    ["vague-error", "Something went wrong"], ["vague-error", "An error occurred while saving"], ["vague-error", "Error"],
+    ["placeholder-copy", "$0.00"], ["placeholder-copy", "$0.00"], ["placeholder-copy", "$0.00"],
+  ]);
+  const clean = screen([
+    el("button", "Save 🔥 streak", 0, 0, 100, 44), // emoji with words
+    el("text", "42", 0, 50, 30, 20), // digits are not emoji
+    el("text", "©", 0, 80, 30, 20), // text-style symbol
+    el("text", "$0.00", 0, 100, 60, 20), // two zero balances are real
+    el("text", "$0.00", 0, 130, 60, 20),
+    el("text", "Errors", 0, 160, 100, 20),
+    el("text", "Todo list", 0, 190, 100, 20),
+    el("other", "Card", 0, 300, 300, 100, [el("text", "Plan", 0, 300, 60, 20)]),
+  ]);
+  assert.deepEqual(copySlop(clean), []);
 });

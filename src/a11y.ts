@@ -124,3 +124,132 @@ export function auditA11y(tree: A11yNode): AuditFinding[] {
   }
   return findings;
 }
+
+// ---- Region rules (D21): insets, clipped, overlap, copy slop. All pure, all conservative: a miss beats a false alarm.
+
+const isInteractive = (n: A11yNode) => INTERACTIVE_ROLES.has(n.role);
+const hasArea = (f: Frame) => f.width > 0 && f.height > 0;
+const isReadable = (n: A11yNode) => hasArea(n.frame) && Boolean(n.label?.trim() || isInteractive(n));
+/** Leaves with a label or an interactive role: what a person reads or taps. Containers are skipped. */
+function leaves(node: A11yNode, out: A11yNode[] = []): A11yNode[] {
+  if (node.children?.length) node.children.forEach((c) => leaves(c, out));
+  else if (isReadable(node)) out.push(node);
+  return out;
+}
+const element = ({ children: _children, ...el }: A11yNode): A11yElement => el;
+
+// shortcut: iOS notch-class bands (47 pt top, 34 pt bottom) because the stripped status bar is not kept in the tree; on Android (px, no dp conversion yet) they are lower bounds. Upgrade when the tree carries insets (D21).
+const TOP_BAND_PT = 47;
+const BOTTOM_BAND_PT = 34;
+const MIN_BANDED_SCREEN_PT = 800; // iPhone SE/8 (≤ 736 pt) have a 20 pt status bar and no home indicator: bands unknown
+const INSET_SHARE = 0.5; // scrolled-under content shows only a sliver; most of the element must sit in the band
+
+export type InsetViolation = { element: A11yElement; band: "top" | "bottom"; inside: number };
+
+/** Text or controls sitting mostly in the status-bar band or the home-indicator band of the screen. */
+export function insetViolations(tree: A11yNode): InsetViolation[] {
+  const s = tree.frame;
+  if (s.width <= 0 || s.height < MIN_BANDED_SCREEN_PT) return [];
+  const bands = [
+    { band: "top" as const, from: s.y, to: s.y + TOP_BAND_PT },
+    { band: "bottom" as const, from: s.y + s.height - BOTTOM_BAND_PT, to: s.y + s.height },
+  ];
+  const out: InsetViolation[] = [];
+  for (const leaf of leaves(tree)) {
+    for (const { band, from, to } of bands) {
+      const inside = Math.min(leaf.frame.y + leaf.frame.height, to) - Math.max(leaf.frame.y, from);
+      if (inside >= leaf.frame.height * INSET_SHARE) out.push({ element: element(leaf), band, inside: Math.round(inside) });
+    }
+  }
+  return out;
+}
+
+const CLIP_TOLERANCE_PT = 2; // rounding and sub-pixel frames
+
+export type ClippedElement = { element: A11yElement; edge: "left" | "right" | "top" | "bottom"; by: number; of: "parent" | "screen" };
+
+/**
+ * A leaf that straddles the edge of its parent (a labelled or interactive element) or, at the top level, the screen's side edge.
+ * Fully offscreen leaves, vertical overhang at the screen edge and unlabelled containers are scrolling, not clipping.
+ */
+export function clippedElements(tree: A11yNode): ClippedElement[] {
+  const out: ClippedElement[] = [];
+  const walk = (parent: A11yNode, isRoot: boolean) => {
+    const p = parent.frame;
+    const bounded = hasArea(p) && (isRoot || Boolean(parent.label?.trim()) || isInteractive(parent));
+    for (const child of parent.children ?? []) {
+      const c = child.frame;
+      const visible = c.x < p.x + p.width && p.x < c.x + c.width && c.y < p.y + p.height && p.y < c.y + c.height;
+      if (bounded && !child.children?.length && isReadable(child) && visible) {
+        const overhangs = [
+          { edge: "left" as const, by: p.x - c.x },
+          { edge: "right" as const, by: c.x + c.width - (p.x + p.width) },
+          ...(isRoot ? [] : [{ edge: "top" as const, by: p.y - c.y }, { edge: "bottom" as const, by: c.y + c.height - (p.y + p.height) }]),
+        ];
+        const worst = overhangs.reduce((a, b) => (b.by > a.by ? b : a));
+        if (worst.by > CLIP_TOLERANCE_PT) out.push({ element: element(child), edge: worst.edge, by: Math.round(worst.by), of: isRoot ? "screen" : "parent" });
+      }
+      walk(child, false);
+    }
+  };
+  walk(tree, true);
+  return out;
+}
+
+const OVERLAP_MIN_PT = 2; // per axis: adjacent frames overlap by a rounding pt
+const OVERLAP_MIN_AREA_PT2 = 16;
+
+export type TargetOverlap = { a: A11yElement; b: A11yElement; rect: Frame };
+
+/** Sibling controls whose frames intersect by more than 2 pt on both axes and 16 pt²: one tap lands on two things. */
+export function overlappingTargets(tree: A11yNode): TargetOverlap[] {
+  const out: TargetOverlap[] = [];
+  const walk = (node: A11yNode) => {
+    const kids = (node.children ?? []).filter((k) => isInteractive(k) && hasArea(k.frame));
+    kids.forEach((a, i) => {
+      for (const b of kids.slice(i + 1)) {
+        const x = Math.max(a.frame.x, b.frame.x);
+        const y = Math.max(a.frame.y, b.frame.y);
+        const width = Math.min(a.frame.x + a.frame.width, b.frame.x + b.frame.width) - x;
+        const height = Math.min(a.frame.y + a.frame.height, b.frame.y + b.frame.height) - y;
+        if (width > OVERLAP_MIN_PT && height > OVERLAP_MIN_PT && width * height > OVERLAP_MIN_AREA_PT2) {
+          out.push({ a: element(a), b: element(b), rect: { x, y, width, height } });
+        }
+      }
+    });
+    node.children?.forEach(walk);
+  };
+  walk(tree);
+  return out;
+}
+
+export type SlopRule = "emoji-icon" | "placeholder-copy" | "vague-error";
+export type SlopFinding = { rule: SlopRule; element: A11yElement };
+
+// Emoji presentation only: digits, ©, ™ and ★ read as text, not as an icon.
+const EMOJI_PARTS = /\p{Emoji_Presentation}|\p{Extended_Pictographic}️|\p{Emoji_Modifier}|‍|️/gu;
+const isEmojiOnly = (text: string) => {
+  const t = text.replace(/\s/g, "");
+  return /\p{Emoji_Presentation}|\p{Extended_Pictographic}️/u.test(t) && t.replace(EMOJI_PARTS, "") === "";
+};
+// TODO is case-sensitive; a Kanban column named "TODO" is allowed with `style.allow: [placeholder-copy]`.
+const PLACEHOLDER = [/lorem ipsum/i, /\b(?:john|jane) doe\b/i, /\bTODO\b/, /@(?:email|example|test|domain)\.com\b/i, /^untitled(?: \d+)?$/i, /^(?:undefined|null|NaN|\[object Object\])$/];
+const VAGUE_ERROR = [/something went wrong/i, /\ban error (?:has )?occurred\b/i, /^error[.!]?$/i];
+const REPEATED_ZERO = /\$0\.00/;
+const REPEATED_ZERO_MIN = 3; // one or two zero balances are real; a screen full of them is stub data
+
+/** Emoji-only labels (suggest), placeholder data (warn) and vague error copy (suggest), on leaf labels only. */
+export function copySlop(tree: A11yNode): SlopFinding[] {
+  const all = leaves(tree).filter((n) => n.label?.trim());
+  const zeros = all.filter((n) => REPEATED_ZERO.test(n.label!)).length;
+  const out: SlopFinding[] = [];
+  for (const n of all) {
+    const text = n.label!.trim();
+    const rules: SlopRule[] = [];
+    if (isEmojiOnly(text)) rules.push("emoji-icon");
+    if (PLACEHOLDER.some((re) => re.test(text)) || (zeros >= REPEATED_ZERO_MIN && REPEATED_ZERO.test(text))) rules.push("placeholder-copy");
+    if (VAGUE_ERROR.some((re) => re.test(text))) rules.push("vague-error");
+    for (const rule of rules) out.push({ rule, element: element(n) });
+  }
+  return out;
+}
