@@ -99,6 +99,8 @@ npm test && npm run typecheck && npm run build
 
 Read [`AGENTS.md`](AGENTS.md) first; decisions are in [`docs/02-decision-log.md`](docs/02-decision-log.md).
 
+Issues and pull requests are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## License
 
 CLI, capture, diff engine and MCP server: [Apache-2.0](LICENSE). The future review portal will be source-available under FSL-1.1-ALv2 in its own repo.
