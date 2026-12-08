@@ -11,6 +11,15 @@ const AndroidPackage = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-
 const Avd = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/, "use the AVD name from `emulator -list-avds`");
 const Timezone = z.string().regex(/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/, "use an IANA zone like Europe/Paris");
 
+const Names = (one: z.ZodType<string>) =>
+  z.union([one, z.array(one).min(1)]).refine((n) => !Array.isArray(n) || new Set(n).size === n.length, "duplicate device");
+/** A bare name or list is shorthand for the object form: `ios: iPhone 17e` = `ios: { name: iPhone 17e }`. */
+const shorthand = (key: string) => (d: unknown) => (typeof d === "string" || Array.isArray(d) ? { [key]: d } : d);
+
+/** D25: whole-run variants. Each is its own run (and fingerprint) on every device, besides the plain one. */
+export const VARIANTS = ["largeText", "dark"] as const;
+export type Variant = (typeof VARIANTS)[number];
+
 const Schema = z.strictObject({
   version: z.literal(1),
   app: z.strictObject({
@@ -20,10 +29,19 @@ const Schema = z.strictObject({
   /** A Maestro flow file or a directory of flows. */
   flows: z.string().min(1),
   device: z.strictObject({
-    ios: z.strictObject({ name: z.string().min(1), runtime: z.string().min(1).optional() }).optional(),
-    /** D21: `timezone` is the emulator's zone (iOS inherits the host's); `fontScale` is Settings > Font size (1 = default). */
-    android: z.strictObject({ avd: Avd, timezone: Timezone.default("UTC"), fontScale: z.number().min(0.85).max(2).default(1) }).optional(),
+    /** D25: one or several simulators, captured one at a time. */
+    ios: z.preprocess(shorthand("name"), z.strictObject({ name: Names(z.string().min(1)), runtime: z.string().min(1).optional() })).optional(),
+    /** D21: `timezone` is the emulator's zone (iOS inherits the host's); `fontScale` is Settings > Font size (1 = default). D25: `avd` may be a list. */
+    android: z.preprocess(shorthand("avd"), z.strictObject({ avd: Names(Avd), timezone: Timezone.default("UTC"), fontScale: z.number().min(0.85).max(2).default(1) })).optional(),
   }),
+  /** D25: extra whole-run captures per device (`largeText`: biggest accessibility text; `dark`: dark appearance). */
+  variants: z.array(z.enum(VARIANTS)).default([]).transform((v) => [...new Set(v)]),
+  /** D25: seconds before a command (`exec`), a boot (`boot`) or a Maestro step (`flow`) is abandoned and the device lookci booted is shut down. */
+  timeouts: z.strictObject({
+    exec: z.number().int().min(1).max(3600).default(60),
+    boot: z.number().int().min(1).max(3600).default(240),
+    flow: z.number().int().min(1).max(3600).default(300),
+  }).prefault({}),
   determinism: z
     .strictObject({
       locale: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, "use a POSIX locale like en_US").default("en_US"),
@@ -60,6 +78,12 @@ export function resolvePlatform(config: Config, want?: Platform): Platform {
     return want;
   }
   return !config.app.ios && config.app.android ? "android" : "ios";
+}
+
+/** The configured devices of a platform: simulator names or AVD names, in capture order. */
+export function deviceNames(config: Config, platform: Platform): string[] {
+  const names = platform === "ios" ? config.device.ios!.name : config.device.android!.avd;
+  return Array.isArray(names) ? names : [names];
 }
 
 export class ConfigError extends Error {}

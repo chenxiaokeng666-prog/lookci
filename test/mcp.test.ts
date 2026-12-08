@@ -9,7 +9,7 @@ import type { A11yNode } from "../src/a11y.ts";
 import { fingerprintId } from "../src/fingerprint.ts";
 import { PNG } from "pngjs";
 import { compareGap } from "../src/annotate.ts";
-import { createServer } from "../src/mcp.ts";
+import { captureText, createServer } from "../src/mcp.ts";
 import { openStore } from "../src/store.ts";
 import { png } from "./helpers.ts";
 
@@ -222,4 +222,37 @@ test("review reads style.allow from the config: an allowed check's findings are 
   assert.match(out, /placeholder-copy/);
   assert.doesNotMatch(out, /emoji-icon/);
   assert.match(textOf(await call("review", { runId, screens: ["slop"], checks: ["emoji-icon", "vague-error"] })), /^2 checks, 0 findings/);
+});
+
+test("D25: diff, review and audit cover every run of a matrix capture under a device header; a run id picks one", async () => {
+  const { store, call, textOf } = await connect();
+  const batch = { id: "2000-01-01T00-00-00-000Z", size: 2 };
+  const ids: string[] = [];
+  for (const [device, variant] of [["iPhone 17e", undefined], ["iPhone 17 Pro", "largeText"]] as const) {
+    const runId = await store.createRun({ fingerprint: { ...fp, device, ...(variant && { variant }) }, partial: false, batch });
+    await store.writeScreen(runId, "home", { png: png(10, 10, [255, 255, 255]), tree, stable: true });
+    await store.finishRun(runId);
+    ids.push(runId);
+  }
+  const d = textOf(await call("diff"));
+  assert.match(d, new RegExp(`^## iPhone 17e \\(run ${ids[0]}\\)\\nrun ${ids[0]}\\n.*\\n\\n## iPhone 17 Pro · largeText \\(run ${ids[1]}\\)\\nrun ${ids[1]}`, "s"));
+  assert.doesNotMatch(textOf(await call("diff", { runId: ids[1] })), /^##/, "one run prints as before");
+  const r = textOf(await call("review"));
+  assert.equal(r.match(/^## /gm)?.length, 2);
+  assert.equal(r.match(/button has no label/g)?.length, 2);
+  assert.equal(textOf(await call("audit")).match(/^## /gm)?.length, 2);
+  assert.match(textOf(await call("review", { runId: ids[0] })), /^11 checks/);
+});
+
+test("D25: capture passes device and variant through, and prints one line per run of a matrix", async () => {
+  const { call, captured } = await connect();
+  await call("capture", { device: "Pixel_9", variant: "largeText" });
+  assert.deepEqual(captured, [{ device: "Pixel_9", variant: "largeText" }]);
+  assert.equal((await call("capture", { variant: "huge" })).isError, true);
+  const run = (runId: string, label: string, stable: boolean) => ({ runId, label, screens: [{ key: "home", stable }] });
+  assert.equal(
+    captureText({ ...run("r1", "A", true), batch: "b", runs: [run("r1", "A", true), run("r2", "A · dark", false)] }),
+    ["run r1 (A): captured 1 screen(s): home", "run r2 (A · dark): captured 1 screen(s): home", "⚠ never settled: home", "Next: call `diff`."].join("\n"),
+  );
+  assert.equal(captureText(run("r1", "A", true)), "run r1: captured 1 screen(s): home\nNext: call `diff`.");
 });

@@ -15,6 +15,9 @@ export function parseAvdName(out: string): string | undefined {
   return first && !/^(error|OK)\b/i.test(first) ? first : undefined;
 }
 
+/** D25: the largeText variant. Settings > Font size "Largest" is 1.3 on stock Android. */
+export const LARGE_FONT_SCALE = 1.3;
+
 /** Headless boot for the owner's Mac: no window, no audio, no boot animation, timezone pinned at boot (a real flag, unlike iOS). */
 export const bootArgs = (avd: string, timezone: string): string[] =>
   ["-avd", avd, "-no-window", "-no-audio", "-no-boot-anim", "-timezone", timezone];

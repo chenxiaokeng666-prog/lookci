@@ -204,3 +204,25 @@ test("review --screens --check prints the sliced findings and rejects unknown ch
     assert.match(empty.out, /Empty screens or checks/);
   }
 });
+
+test("D25: with a matrix capture, diff and accept cover every device's run; --run picks one; each device gets its own baseline", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const batch = { id: "2000-01-01T00-00-00-000Z", size: 2 };
+  const ids: string[] = [];
+  for (const device of ["iPhone 17e", "iPhone 17 Pro Max"]) {
+    const runId = await store.createRun({ fingerprint: { ...fp, device }, partial: false, batch });
+    await store.writeScreen(runId, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+    await store.finishRun(runId);
+    ids.push(runId);
+  }
+  const d = run(dir, "diff");
+  assert.equal(d.code, 1, d.out);
+  assert.match(d.out, /## iPhone 17e \(run .*\n[\s\S]*## iPhone 17 Pro Max \(run /);
+  const json = JSON.parse(run(dir, "diff", "--json").out) as { runs: { device: string }[] };
+  assert.deepEqual(json.runs.map((r) => r.device), ["iPhone 17e", "iPhone 17 Pro Max"]);
+  const a = run(dir, "accept");
+  assert.match(a.out, /iPhone 17e: Accepted 1 screen[\s\S]*iPhone 17 Pro Max: Accepted 1 screen/);
+  assert.equal(run(dir, "diff").code, 0);
+  assert.equal(run(dir, "diff", "--run", ids[0]!).out.includes("##"), false);
+});

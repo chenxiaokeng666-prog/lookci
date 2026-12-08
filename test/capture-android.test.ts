@@ -24,6 +24,7 @@ function fakeDroid(opts: { running?: boolean; avd?: string } = {}) {
     else calls.push(`${cmd} ${a}`);
     if (!cmd.endsWith("adb")) return "";
     if (a === "devices") return up ? "List of devices attached\nemulator-5554\tdevice\n\n" : "List of devices attached\n\n";
+    if (a.endsWith("emu kill")) up = false;
     if (a.endsWith("emu avd name")) return `${opts.avd ?? "Pixel_9"}\r\nOK\r\n`;
     if (a.endsWith("getprop sys.boot_completed")) return "1\n";
     if (a.endsWith("shell getprop")) return props;

@@ -17,6 +17,7 @@
 | `.lookci/runs/<runId>/` | `run.json` (fingerprint, screens, createdAt, `partial`, `complete`), `<screen>.png`, `<screen>.a11y.json`, `diffs/<screen>.png`, `intent.json`. The default run is the newest run, and it must have finished: when it has `complete: false` (capture crashed or still running) or an unreadable `run.json`, commands without a run id fail instead of falling back to an older run. |
 | `.lookci/baselines/<fingerprintId>/` | accepted `<screen>.png` + `.a11y.json` |
 
+- **Batches (D25):** a capture over several devices or variants makes one run per combination. Each `run.json` carries `batch` (a run-id-shaped timestamp taken before the first run, so it sorts before its members) and `batchSize` (planned runs). The "latest capture" is the newest run, plus every run with its `batch`; it is usable only when all `batchSize` runs exist and finished, so a failed device never lets a gate pass on the rest. A capture of one combination has no `batch`.
 - Baseline = whatever is in `baselines/<current fingerprintId>/`. Accepting a full run also removes baselines of screens the flows no longer define.
 - Only `lookci accept` (a human CLI command) writes baselines. No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept`; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
 - `.lookci/runs/` is gitignored; `.lookci/baselines/` is gitignored in M1 too (M2 moves baselines to the portal; teams who want them in git can un-ignore).
@@ -59,6 +60,25 @@
 | 7 | Masks | `resource-id` / Compose `testTag` → dp frame × (PNG width ÷ screen dp width) | Verified (S2) |
 
 Android tree (`src/maestro-hierarchy.ts`): Maestro's `inspect_screen` has `ui_schema.platform: android`, bounds in **px**, `cls` and `clickable`. Frames become **dp** (`px × 160 ÷ density`, density from `wm density`); roles come from the widget class (`Button`→`button`, `EditText`→`textfield`, `CheckBox`/`RadioButton`→`checkbox`, `Switch`→`switch`, `SeekBar`→`slider`, any other clickable→`button`, `TextView`→`text`). Windows whose first resource id is `com.android.systemui:` are dropped; the root carries `platform: "android"` and `insets` (status bar from the SystemUI window, gesture bar 24 dp: it is not in the tree).
+
+### 2.2 Device × variant matrix and resource limits (D25)
+
+`device.ios` / `device.android` take a name, a list of names, or the object form (`name` / `avd` may be a list too; `runtime`, `timezone` and `fontScale` apply to every device). `variants` (default none) adds whole-run captures per device, next to the plain run:
+
+| Variant | iOS | Android | Run |
+|---|---|---|---|
+| `largeText` | `simctl ui <udid> content_size accessibility-extra-extra-extra-large` (AX5; the other runs reset it to `large`) | `font_scale 1.3` (also the fingerprint's `fontScale`) | `determinism.appearance` as configured |
+| `dark` | `simctl ui <udid> appearance dark` | `cmd uimode night yes` | dark only, keys without `@dark` |
+
+The variant is a fingerprint field (absent on plain runs, so existing ids are unchanged); the device name already is one. A cross-device or cross-variant compare therefore never happens.
+
+**Capture order.** Devices strictly one at a time, in config order: boot headless (only if not already running) → pin determinism → install → one run per variant (plain first) → **shut the device down if lookci booted it** (`simctl shutdown`; `adb emu kill`, waiting until adb no longer lists it) → next device. A device the owner already had running is used and left running. A second device is never booted while one lookci booted is still up: if a shutdown fails, the remaining devices fail with "not booted, `<device>` is still up". Captures inside one process queue (an agent calling `capture` twice at once). Across processes this is not enforced (`shortcut` in `src/capture.ts`).
+
+**Runs.** One run per (device, variant), tied by `batch` (§1.2). `capture` returns the first run at the top level and `runs` with every run's id and label (`iPhone 17e`, `iPhone 17e · largeText`). `capture --device <name> --variant <default|largeText|dark>` (MCP: `device`, `variant`) narrows the matrix, so a fix loop recaptures one combination.
+
+**`diff`, `review`, `audit`, `accept` with no run id** cover every run of the latest capture, one `## <device> [· variant] (run <id>)` section each; with one run the output is unchanged. `runId` selects a single run. `screen`, `explain_intent` and `review`'s `verdicts` take a `runId` (the section headers print it); `screen` without one reads the newest run. `diff --json` keeps its flat `{runId, results}` for one run and returns `{runs: [...]}` for a batch. `accept` with no `--run` accepts the whole batch, each run into its own fingerprint's baselines.
+
+**Timeouts** (`lookci.yml` `timeouts`, seconds; `CaptureDeps` overrides in ms): `exec` 60 for every `simctl`, `adb`, `git` call; `boot` 240 for `simctl boot`/`bootstatus`/`install`, `adb install`, the emulator appearing and finishing its boot; `flow` 300 for each Maestro step and the Maestro start. The real exec kills the process; the capture also stops waiting on a call that ignores its limit. On a timeout or any error: Maestro is closed, the device lookci booted is shut down, and that device's remaining combinations are skipped. The other devices still run, and `capture` then fails listing each failure and the runs it kept. A batch missing a run is not usable (§1.2) until recaptured.
 
 ## 3. Semantic diff format (D3, D11)
 
@@ -138,6 +158,9 @@ Fields beyond the capture settings (`examples/lookci.yml` lists all of them):
 | Field | Default | Meaning |
 |---|---|---|
 | `app.ios` / `app.android: { apk, package }` | none | At least one platform is required, and each needs its `device.*`. `package` is the application id (used for the per-app locale). |
+| `device.ios` / `device.android` | none | D25 (§2.2): a name, a list of names, or `{ name \| avd: name or list, runtime?, timezone, fontScale }`. Several devices are captured one at a time. |
+| `variants` | `[]` | D25: `largeText` and/or `dark`; one extra run per device each (§2.2). |
+| `timeouts: { exec, boot, flow }` | `60`, `240`, `300` | D25: seconds before a command, a boot, or a Maestro step is abandoned and the device lookci booted is shut down (§2.2). |
 | `device.android: { avd, timezone, fontScale }` | `UTC`, `1` | `avd` is the name from `emulator -list-avds`. Every value reaches `adb shell` or the emulator argv, so each is allow-list validated. |
 | `mode` | `yolo` | D20. `yolo`: the agent implements every fix and re-reviews (≤ 3 loops). `review`: one screen at a time, the human picks. Read by the swarm skill; lookci itself never fixes or accepts. |
 | `style.allow` | `[]` | Names a project owns as brand choices. An entry equal to a check name (e.g. `emoji-icon`) drops that check's findings from `review` (CLI and MCP). Other names (e.g. `gradient`) are for the swarm's taste verdicts and are not validated here. |
@@ -148,8 +171,8 @@ Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__loo
 
 | Tool | Input | Output | Ships |
 |---|---|---|---|
-| `capture` | `{ screens?: string[], affectedSince?: string, platform?: "ios" \| "android" }` | run id + per-screen settle status | M1 |
-| `diff` | `{ runId?: string }` (default: latest run, which must have finished) | §3.3 text | M1 |
+| `capture` | `{ screens?: string[], affectedSince?: string, platform?: "ios" \| "android", device?: string, variant?: "default" \| "largeText" \| "dark" }` | run id (one run per device × variant, §2.2) + per-screen settle status | M1 |
+| `diff` | `{ runId?: string }` (default: every run of the latest capture, which must have finished, §1.2) | §3.3 text | M1 |
 | `screen` | `{ screen: string, kind: "current" \| "baseline" \| "diff" \| "a11y" \| "annotated" \| "compare", runId? }` | PNG image content, or tree JSON. `annotated` = current PNG with each `review` finding boxed and numbered in `formatReview` order; `compare` = baseline (with its findings) \| arrow \| current (green checks on fixed findings), a tool error when there is no baseline (D20) | M1 |
 | `audit` | `{ runId? }` | §3.4 findings as text | M1 |
 | `review` | `{ runId?, screens?, checks?, verdicts? }` | 11 checks (§3.5): one line per finding with rect in pt (docs/06-ux-cases.md, D17, D21). `verdicts[].concern` is `top`, `bottom`, `overflow`, `pixel` or `slop` (D21). `screens`/`checks` slice it; `verdicts` stores swarm verdicts, listed as `cached` lines while the screen's PNG + tree + baseline + masks hash is unchanged (D19) | M1 |
