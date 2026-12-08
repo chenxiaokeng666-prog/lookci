@@ -1,5 +1,5 @@
 ---
-// Site-wide inspector overlay: a crosshair with live coordinates and a red box that snaps onto what you hover,
+// Site-wide inspector overlay: a coordinate tag next to the pointer and a red box that snaps onto what you hover,
 // like a lookci review finding. The native cursor is never hidden, so it can never feel laggy or vanish.
 // Everything is positioned from clientX/Y in a fixed layer and updated inside the pointer event: no rAF loop.
 ---
@@ -14,9 +14,6 @@
     opacity: 0;
   }
   #inspector.on { opacity: 1; }
-  .ix-v, .ix-h { position: fixed; left: 0; top: 0; background: rgba(229, 72, 77, 0.35); will-change: transform; }
-  .ix-v { width: 1px; height: 100vh; }
-  .ix-h { height: 1px; width: 100vw; }
   .ix-tag {
     position: fixed;
     left: 0;
@@ -42,10 +39,15 @@
 </style>
 
 <script>
-  // Links, buttons and cards. Add data-inspect to anything else worth boxing.
-  const SNAP = "a[href], button, summary, label, [data-inspect], .tool, .plan, .rule, .node, .stage";
-  // The native text cursor already shows over these, so the overlay steps aside.
-  const FIELD = 'input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"]), iframe, embed, object';
+  // Everything interactive or meaningful. Add data-inspect to any card-like block that has no interactive role.
+  const SNAP = [
+    "a[href]", "button", "summary", "label", "input", "select", "textarea",
+    '[role="button"]', '[role="tab"]', '[role="link"]', '[role="switch"]', '[role="checkbox"]',
+    "[data-inspect]", ".tool", ".plan", ".rule", ".node", ".stage", "pre", ".code-frame", ".phone", ".ro",
+    ".chip", ".row", ".cmd-row", ".tool-row", ".tg-human", ".install", ".hero-install", ".lic-bar", ".wall", "img.shot",
+  ].join(",");
+  // Frames that never deliver pointer events to this page: the overlay steps aside.
+  const FOREIGN = "iframe, embed, object";
   const PAD = 4;
 
   const coarse = matchMedia("(pointer: coarse)");
@@ -53,7 +55,7 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 
   let layer: HTMLElement | null = null;
-  let v: HTMLElement, h: HTMLElement, tag: HTMLElement, box: HTMLElement;
+  let tag: HTMLElement, box: HTMLElement;
   let enabled = false;
   let visible = false;
   let down = false;
@@ -69,10 +71,16 @@
   const hide = () => show(false);
 
   // Snap box follows whatever sits under the last known pointer position (also called on scroll).
+  // The closest match that is not a huge layout container.
+  const pick = (target: Element | null) => {
+    for (let el = target?.closest(SNAP) ?? null; el; el = el.parentElement?.closest(SNAP) ?? null) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= innerWidth * 0.9 && r.height <= innerHeight * 0.8) return r;
+    }
+  };
   const snap = (target: Element | null) => {
-    const el = target?.closest(SNAP);
-    const r = el?.getBoundingClientRect();
-    if (!r || r.width * r.height > innerWidth * innerHeight * 0.45) return box.classList.remove("on");
+    const r = pick(target);
+    if (!r) return box.classList.remove("on");
     box.style.left = `${r.left - PAD}px`;
     box.style.top = `${r.top - PAD}px`;
     box.style.width = `${r.width + PAD * 2}px`;
@@ -81,8 +89,6 @@
   };
 
   const draw = () => {
-    v.style.transform = `translate3d(${x}px,0,0)`;
-    h.style.transform = `translate3d(0,${y}px,0)`;
     tag.textContent = `x ${Math.round(x)} · y ${Math.round(y)} pt`;
     // Flip the tag inside the window near the right and bottom edges.
     const tx = x + 12 + 110 > innerWidth ? x - 12 - tag.offsetWidth : x + 12;
@@ -93,7 +99,7 @@
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType !== "mouse") return hide();
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest(FIELD)) return hide();
+    if (target?.closest(FOREIGN)) return hide();
     if (down && getSelection()?.isCollapsed === false) return hide(); // dragging a text selection
     x = e.clientX;
     y = e.clientY;
@@ -117,8 +123,8 @@
     layer = document.createElement("div");
     layer.id = "inspector";
     layer.setAttribute("aria-hidden", "true");
-    layer.innerHTML = '<div class="ix-box"></div><div class="ix-v"></div><div class="ix-h"></div><div class="ix-tag"></div>';
-    [box, v, h, tag] = [...layer.children] as HTMLElement[];
+    layer.innerHTML = '<div class="ix-box"></div><div class="ix-tag"></div>';
+    [box, tag] = [...layer.children] as HTMLElement[];
     layer.classList.toggle("still", reduce.matches);
     document.body.appendChild(layer);
     on(document, "pointermove", onPointer as EventListener);
@@ -144,7 +150,7 @@
     layer = null;
   };
 
-  // Reduced motion keeps the crosshair but drops the snap animation.
+  // Reduced motion keeps the box but drops the snap animation.
   const sync = () => {
     if (coarse.matches || !hover.matches) return disable();
     enable();
