@@ -69,7 +69,7 @@ lookci review          # local HTML page with baseline / current / diff
 |---|---|
 | `capture [--screens a,b] [--affected <ref>]` | capture all screens, named ones, or those mapped to files changed since a git ref |
 | `diff [--run <id>] [--json]` | compare with baselines; text by default or JSON with `--json`; exit 1 on any change |
-| `review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel]` | print findings (with cached swarm verdicts) and write `review.html` in the run folder |
+| `review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,emoji-icon,placeholder-copy,vague-error]` | print findings (with cached swarm verdicts) and write `review.html` in the run folder |
 | `audit [--run <id>] [--json]` | check for missing labels, small targets and truncated text; output text or JSON ([rules](docs/audit.md)) |
 | `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only) |
 | `mcp` | MCP server on stdio |

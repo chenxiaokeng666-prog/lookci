@@ -13,5 +13,8 @@ determinism:
   reduceMotion: true
   masks: []                  # accessibilityIdentifiers painted out before diffing, e.g. [last-synced-label]
   tolerance: 0               # fraction of pixels allowed to differ (max 0.1)
+mode: yolo                   # yolo (default): the agent fixes every finding and re-reviews; review: you pick fixes screen by screen
+style:
+  allow: []                  # brand choices, e.g. [emoji-icon]: findings of a check with that name are dropped
 affected:                    # `lookci capture --affected <ref>` captures only these
   "src/screens/Settings/**": [settings, settings-edit]

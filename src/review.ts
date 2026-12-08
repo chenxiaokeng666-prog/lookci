@@ -1,17 +1,25 @@
-// Four deterministic checks over one stored capture (docs/06-ux-cases.md). lookci finds; the coding agent fixes (D3, D11).
-import { auditA11y, flatten, type A11yElement, type A11yNode, type Frame } from "./a11y.ts";
+// Deterministic checks over one stored capture (docs/06-ux-cases.md). lookci finds; the coding agent fixes (D3, D11).
+import {
+  auditA11y, BOTTOM_BAND_PT, clippedElements, copySlop, flatten, INTERACTIVE_ROLES, insetViolations, leaves, overlappingTargets, TOP_BAND_PT,
+  type A11yElement, type A11yNode, type Frame,
+} from "./a11y.ts";
+import { PNG } from "pngjs";
 import { z } from "zod";
 import { annotate, compare } from "./annotate.ts";
+import { textContrast } from "./contrast.ts";
 import { diffPixels, PixelImageError } from "./pixel.ts";
 import { maskRects, pixelScale, pngWidth, stripMasked, type Concern, type Store } from "./store.ts";
 
-export const CHECKS = ["a11y", "copy", "layout", "pixel"] as const;
+export const CHECKS = [
+  "a11y", "copy", "layout", "pixel", "insets", "clipped", "overlap", "contrast", "emoji-icon", "placeholder-copy", "vague-error",
+] as const;
 export type Check = (typeof CHECKS)[number];
-export type Severity = "error" | "warn" | "info";
+/** `suggest` is taste: sorted last, shown, never a failure (D20). */
+export type Severity = "error" | "warn" | "info" | "suggest";
 export type Finding = { check: Check; screen: string; rect: [number, number, number, number]; severity: Severity; note: string };
 export type Capture = { png: Buffer; tree: A11yNode };
 
-const SEVERITY_RANK: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
+const SEVERITY_RANK: Record<Severity, number> = { error: 0, warn: 1, info: 2, suggest: 3 };
 const NOTE_MAX = 80;
 const PIXEL_REGION_LIMIT = 8;
 
@@ -112,18 +120,70 @@ const area = (f: Frame) => f.width * f.height;
 const namedElements = (tree: A11yNode) =>
   flatten(tree).filter((el) => (el.label || el.id) && area(el.frame) > 0).sort((a, b) => area(a.frame) - area(b.frame));
 
+const at = (el: A11yElement, check: Check, screen: string, severity: Severity, note: string): Finding =>
+  ({ check, screen, rect: rectOf(el.frame), severity, note });
+
+function insetFindings(screen: string, tree: A11yNode): Finding[] {
+  return insetViolations(tree).map(({ element: el, band }) => at(el, "insets", screen, "warn", elementNote(
+    el, band === "top" ? ` sits in the top ${TOP_BAND_PT} pt (status bar)` : ` sits in the bottom ${BOTTOM_BAND_PT} pt (home indicator)`,
+  )));
+}
+
+function clippedFindings(screen: string, tree: A11yNode): Finding[] {
+  return clippedElements(tree).map(({ element: el, edge, by, of }) => at(el, "clipped", screen, "warn", elementNote(
+    el, of === "parent" ? ` extends ${by} pt past the ${edge} of its parent` : ` extends ${by} pt past the screen's ${edge} edge`,
+  )));
+}
+
+function overlapFindings(screen: string, tree: A11yNode): Finding[] {
+  return overlappingTargets(tree).map(({ a, b, rect }) => {
+    const other = clip(`${escape(b.role)}${b.label?.trim() ? ` "${escape(b.label)}"` : ""}`, 24);
+    const note = elementNote(a, ` overlaps ${other} by ${Math.round(rect.width)}×${Math.round(rect.height)} pt`);
+    return { check: "overlap" as const, screen, rect: rectOf(rect), severity: "warn" as const, note };
+  });
+}
+
+const SLOP_NOTE = {
+  "emoji-icon": { severity: "suggest", suffix: " is only an emoji; use an icon or add text" },
+  "placeholder-copy": { severity: "warn", suffix: " looks like placeholder copy" },
+  "vague-error": { severity: "suggest", suffix: " is error copy with no cause or next step" },
+} as const;
+
+function slopFindings(screen: string, tree: A11yNode): Finding[] {
+  return copySlop(tree).map(({ rule, element: el }) => at(el, rule, screen, SLOP_NOTE[rule].severity, elementNote(el, SLOP_NOTE[rule].suffix)));
+}
+
+const LARGE_TEXT_HEIGHT_PT = 22; // frame height as the size proxy: 18 pt type on a 1.2 line height; taller multi-line text gets the laxer 3:1
+const MIN_TEXT_CONTRAST = 4.5;
+const MIN_LARGE_CONTRAST = 3;
+
+/** Labelled leaves whose rendered glyphs are too close to their background. Interactive labels may be icons, so they get the 3:1 bar. */
+function contrastFindings(screen: string, tree: A11yNode, img: PNG): Finding[] {
+  const scale = pixelScale(tree, img.width);
+  const out: Finding[] = [];
+  for (const { children: _children, ...el } of leaves(tree)) {
+    if (!el.label?.trim()) continue;
+    const ratio = textContrast(img, { x: el.frame.x * scale, y: el.frame.y * scale, width: el.frame.width * scale, height: el.frame.height * scale });
+    const min = INTERACTIVE_ROLES.has(el.role) || el.frame.height >= LARGE_TEXT_HEIGHT_PT ? MIN_LARGE_CONTRAST : MIN_TEXT_CONTRAST;
+    if (ratio !== undefined && ratio < min) {
+      out.push(at(el, "contrast", screen, "warn", elementNote(el, ` contrast ${(Math.floor(ratio * 10) / 10).toFixed(1)}:1, under ${min}`)));
+    }
+  }
+  return out;
+}
+
 function coveringRect(r: Frame): Finding["rect"] {
   const x = Math.floor(r.x);
   const y = Math.floor(r.y);
   return [x, y, Math.ceil(r.x + r.width) - x, Math.ceil(r.y + r.height) - y];
 }
 
-function pixelFindings(screen: string, current: Capture, baseline: Capture, maskIds: Set<string>): Finding[] {
+function pixelFindings(screen: string, current: Capture, baseline: Capture, maskIds: Set<string>, currentImage?: PNG): Finding[] {
   // Short buffers are rejected by the PNG decoder below.
   const currentWidth = current.png.length >= 24 ? pngWidth(current.png) : 0;
   const baselineWidth = baseline.png.length >= 24 ? pngWidth(baseline.png) : 0;
   const masks = [...maskRects(baseline.tree, maskIds, baselineWidth), ...maskRects(current.tree, maskIds, currentWidth)];
-  const diff = diffPixels(baseline.png, current.png, { masks, image: false, regions: true });
+  const diff = diffPixels(baseline.png, current.png, { masks, image: false, regions: true, ...(currentImage && { currentImage }) });
   const scale = pixelScale(current.tree, currentWidth);
   const wholeScreen = (): Finding["rect"] =>
     coveringRect({ x: 0, y: 0, width: currentWidth / scale, height: current.png.readUInt32BE(20) / scale });
@@ -153,20 +213,38 @@ function pixelFindings(screen: string, current: Capture, baseline: Capture, mask
   return findings;
 }
 
-function treeFindings(screen: string, tree: A11yNode, maskIds: Set<string>, checks: readonly Check[] = CHECKS): Finding[] {
+function treeFindings(screen: string, tree: A11yNode, maskIds: Set<string>, checks: readonly Check[] = CHECKS, img?: PNG): Finding[] {
   const unmasked = stripMasked(tree, maskIds);
+  const on = (c: Check) => checks.includes(c);
   return [
-    ...(checks.includes("a11y") ? a11yFindings(screen, tree) : []),
-    ...(checks.includes("copy") ? copyFindings(screen, unmasked) : []),
-    ...(checks.includes("layout") ? layoutFindings(screen, unmasked) : []),
+    ...(on("a11y") ? a11yFindings(screen, tree) : []),
+    ...(on("copy") ? copyFindings(screen, unmasked) : []),
+    ...(on("layout") ? layoutFindings(screen, unmasked) : []),
+    ...(on("insets") ? insetFindings(screen, unmasked) : []),
+    ...(on("clipped") ? clippedFindings(screen, unmasked) : []),
+    ...(on("overlap") ? overlapFindings(screen, unmasked) : []),
+    ...(on("contrast") && img ? contrastFindings(screen, unmasked, img) : []),
+    ...slopFindings(screen, unmasked).filter((f) => on(f.check)),
   ];
 }
 
-export function reviewScreen(screen: string, current: Capture, opts: { baseline?: Capture; masks?: string[] } = {}): Finding[] {
+function decodePng(buf: Buffer): PNG | undefined {
+  try {
+    return PNG.sync.read(buf);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Drop findings of the checks a project allowed in `style.allow` (brand choices). */
+const allowed = (findings: Finding[], allow: readonly string[] = []) => findings.filter((f) => !allow.includes(f.check));
+
+export function reviewScreen(screen: string, current: Capture, opts: { baseline?: Capture; masks?: string[]; allow?: readonly string[] } = {}): Finding[] {
   const maskIds = new Set(opts.masks ?? []);
-  const findings = treeFindings(screen, current.tree, maskIds);
-  if (opts.baseline) findings.push(...pixelFindings(screen, current, opts.baseline, maskIds));
-  return findings.sort(byPlace);
+  const img = decodePng(current.png);
+  const findings = treeFindings(screen, current.tree, maskIds, CHECKS, img);
+  if (opts.baseline) findings.push(...pixelFindings(screen, current, opts.baseline, maskIds, img));
+  return allowed(findings, opts.allow).sort(byPlace);
 }
 
 const storedTree: z.ZodType<A11yNode> = z.object({
@@ -181,12 +259,12 @@ const storedTree: z.ZodType<A11yNode> = z.object({
 type SkippedChecks = Partial<Record<
   "all checks skipped, unreadable a11y tree" | "pixel skipped, no baseline" |
   "pixel skipped, unreadable baseline" | "pixel skipped, unreadable current PNG" |
-  "pixel skipped, capture did not settle",
+  "pixel skipped, capture did not settle" | "contrast skipped, unreadable current PNG",
   string[]
 >>;
 
 /** Review each screen independently so a damaged artifact does not hide other findings. */
-export async function reviewRun(store: Store, opts: { runId?: string; masks?: string[]; screens?: string[]; checks?: readonly Check[] } = {}) {
+export async function reviewRun(store: Store, opts: { runId?: string; masks?: string[]; allow?: readonly string[]; screens?: string[]; checks?: readonly Check[] } = {}) {
   const run = await store.finishedRun(opts.runId);
   if (opts.screens?.length === 0 || opts.checks?.length === 0) throw new Error("Empty screens or checks list; omit it to review everything");
   const checks = opts.checks ? [...new Set(opts.checks)] : CHECKS;
@@ -209,7 +287,10 @@ export async function reviewRun(store: Store, opts: { runId?: string; masks?: st
       skip("all checks skipped, unreadable a11y tree", screen);
       continue;
     }
-    const screenFindings = treeFindings(screen, tree, maskIds, checks);
+    const shot = checks.includes("contrast") ? await store.readScreen(run.runId, screen, "current").catch(() => undefined) : undefined;
+    const img = shot && decodePng(shot);
+    if (checks.includes("contrast") && !img) skip("contrast skipped, unreadable current PNG", screen);
+    const screenFindings = treeFindings(screen, tree, maskIds, checks, img);
     if (!checks.includes("pixel")) { /* sliced out: no pixel work, no skip line */ }
     else if (run.screens[screen]?.stable === false) skip("pixel skipped, capture did not settle", screen);
     else if (!baselineKeys.has(screen)) skip("pixel skipped, no baseline", screen);
@@ -222,14 +303,14 @@ export async function reviewRun(store: Store, opts: { runId?: string; masks?: st
       else if (!png) skip("pixel skipped, unreadable current PNG", screen);
       else {
         try {
-          screenFindings.push(...pixelFindings(screen, { png, tree }, baseline, maskIds));
+          screenFindings.push(...pixelFindings(screen, { png, tree }, baseline, maskIds, img));
         } catch (error) {
           if (!(error instanceof PixelImageError)) throw error;
           skip(error.image === "baseline" ? "pixel skipped, unreadable baseline" : "pixel skipped, unreadable current PNG", screen);
         }
       }
     }
-    findings.push(...screenFindings.sort(byPlace));
+    findings.push(...allowed(screenFindings, opts.allow).sort(byPlace));
   }
   return { runId: run.runId, findings, skipped, partial: run.partial, checks: checks.length, verdicts };
 }
@@ -282,12 +363,14 @@ export function formatReview(
 ): string {
   const checks = opts.checks ?? CHECKS.length;
   const w = findings.reduce((width, f) => Math.max(width, f.screen.length), 0);
+  const sw = findings.reduce((width, f) => Math.max(width, f.severity.length), 5);
+  const cw = findings.reduce((width, f) => Math.max(width, f.check.length), 5);
   const incomplete = Object.keys(skipped).length > 0 || partial;
   const header = incomplete && findings.length === 0 ? "Review incomplete" : `${checks} check${checks === 1 ? "" : "s"}`;
   const lines = [`${header}, ${findings.length} finding${findings.length === 1 ? "" : "s"}`];
   for (const f of findings) {
     const [x, y, width, height] = f.rect;
-    lines.push(`${f.screen.padEnd(w)}  ${f.severity.padEnd(5)}  ${f.check.padEnd(5)}  ${x},${y} ${width}×${height} pt  ${f.note}`);
+    lines.push(`${f.screen.padEnd(w)}  ${f.severity.padEnd(sw)}  ${f.check.padEnd(cw)}  ${x},${y} ${width}×${height} pt  ${f.note}`);
   }
   for (const [reason, screens] of Object.entries(skipped)) {
     if (screens.length) lines.push(`${reason}: ${screens.join(", ")}`);

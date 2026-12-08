@@ -93,6 +93,35 @@ onboarding-2  NEW (no baseline)
 
 Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menuitem, cell`. Note (S1): Maestro 2.13.0 on iOS omits `elementType`/`clickable` from view hierarchies, exposing `hintText` (`textfield`) and `value`; `truncated` runs on all elements and `missing-label`/`small-target` run on text fields today (full iOS button/switch roles arrive via Android/Maestro updates or an optional XCUITest role supplement in M1.1).
 
+### 3.5 Review checks (D17, D21)
+
+`review` runs these over one stored capture. Severity `suggest` (taste) sorts after `info` and is never a failure (D20). Geometry rules read leaf elements (no children) so a container never doubles its contents; frames are points (iOS) until the Android dp conversion lands. Thresholds and limits per rule are in [`docs/audit.md`](audit.md).
+
+| Check | Concern | Severity | Fires when |
+|---|---|---|---|
+| `a11y` | slop, overflow | error / warn | the §3.4 audit rules |
+| `copy` | slop | warn | the same text stacked twice |
+| `layout` | overflow | warn | a left edge 2–8 pt off its siblings |
+| `pixel` | pixel | info / warn | changed regions vs the baseline |
+| `insets` | top, bottom | warn | a text or control lies entirely in the top 47 pt or bottom 34 pt of a screen ≥ 800 pt tall |
+| `clipped` | overflow | warn | a leaf extends > 2 pt past its labelled parent, or past the screen's left/right edge |
+| `overlap` | top, bottom | warn | sibling controls intersect by > 2 pt on both axes and > 16 pt² |
+| `contrast` | slop | warn | text/background luminance ratio < 4.5:1 (< 3:1 when the frame is ≥ 22 pt tall or interactive) |
+| `emoji-icon` | slop | suggest | a label that is only emoji |
+| `placeholder-copy` | slop | warn | Lorem ipsum, John/Jane Doe, TODO, `@email.com`-style stub address, Untitled, undefined/null/NaN, `$0.00` on 3+ elements |
+| `vague-error` | slop | suggest | "Something went wrong", "An error occurred", "Error" alone |
+
+Region concerns (D21) pick the checks their agent reads: `top` = insets, overlap; `bottom` = insets, overlap; `overflow` = clipped, layout, a11y (truncated); `pixel` = pixel; `slop` = contrast, a11y, copy, emoji-icon, placeholder-copy, vague-error. Agents split `insets`/`overlap` findings by rect: top if it starts in the upper half, bottom otherwise.
+
+### 3.6 Config (`lookci.yml`, trust boundary: strict schema, unknown keys are errors)
+
+Fields beyond the capture settings (`examples/lookci.yml` lists all of them):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `mode` | `yolo` | D20. `yolo`: the agent implements every fix and re-reviews (≤ 3 loops). `review`: one screen at a time, the human picks. Read by the swarm skill; lookci itself never fixes or accepts. |
+| `style.allow` | `[]` | Names a project owns as brand choices. An entry equal to a check name (e.g. `emoji-icon`) drops that check's findings from `review` (CLI and MCP). Other names (e.g. `gradient`) are for the swarm's taste verdicts and are not validated here. |
+
 ## 4. MCP tools (D11)
 
 Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__lookci__diff`).
@@ -103,7 +132,7 @@ Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__loo
 | `diff` | `{ runId?: string }` (default: latest run, which must have finished) | §3.3 text | M1 |
 | `screen` | `{ screen: string, kind: "current" \| "baseline" \| "diff" \| "a11y" \| "annotated" \| "compare", runId? }` | PNG image content, or tree JSON. `annotated` = current PNG with each `review` finding boxed and numbered in `formatReview` order; `compare` = baseline (with its findings) \| arrow \| current (green checks on fixed findings), a tool error when there is no baseline (D20) | M1 |
 | `audit` | `{ runId? }` | §3.4 findings as text | M1 |
-| `review` | `{ runId?, screens?, checks?, verdicts? }` | 4 checks (a11y, copy, layout, pixel): one line per finding with rect in pt (docs/06-ux-cases.md, D17). `screens`/`checks` slice it; `verdicts` stores swarm verdicts, listed as `cached` lines while the screen's PNG + tree + baseline + masks hash is unchanged (D19) | M1 |
+| `review` | `{ runId?, screens?, checks?, verdicts? }` | 11 checks (§3.5): one line per finding with rect in pt (docs/06-ux-cases.md, D17, D21). `verdicts[].concern` is `top`, `bottom`, `overflow`, `pixel` or `slop` (D21). `screens`/`checks` slice it; `verdicts` stores swarm verdicts, listed as `cached` lines while the screen's PNG + tree + baseline + masks hash is unchanged (D19) | M1 |
 | `explain_intent` | `{ screen: string, note: string, runId? }` | ack; note stored in `intent.json`, shown in review HTML and later the PR | M1 |
 | `pr_status` | `{ pr: number }` | portal check state + reviewer comments | **M2** (no stub in M1: dead tools waste agent tokens) |
 
