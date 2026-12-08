@@ -3,14 +3,15 @@ import BrandMark from "./BrandMark.astro";
 import { withBase } from "../lib/url";
 
 interface Props {
-  activeNav?: "home" | "docs" | "mcp";
+  activeNav?: "home" | "docs" | "mcp" | "guides";
 }
 
 const { activeNav = "home" } = Astro.props;
 const links = [
   { href: withBase("/#how"), label: "How it works", key: "" },
-  { href: withBase("/#agents"), label: "Agents", key: "" },
+  { href: withBase("/#setup"), label: "Setup", key: "" },
   { href: withBase("/#pricing"), label: "Pricing", key: "" },
+  { href: withBase("/guides/"), label: "Guides", key: "guides" },
   { href: withBase("/docs/"), label: "Docs", key: "docs" },
 ];
 ---
@@ -31,7 +32,7 @@ const links = [
 
     <nav aria-label="Primary" class="hidden md:flex items-center gap-1 text-[13.5px]">
       {links.map((l) => {
-        const active = (l.key === "docs" && (activeNav === "docs" || activeNav === "mcp"));
+        const active = l.key === activeNav || (l.key === "docs" && activeNav === "mcp");
         return (
           <a
             href={l.href}
@@ -64,7 +65,7 @@ const links = [
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
         </svg>
       </button>
-      <a href={withBase("/#waitlist")} class="btn-tactile min-h-11 px-3.5 text-[13px] ml-1.5">Get access</a>
+      <a href={withBase("/#setup")} class="btn-tactile min-h-11 px-3.5 text-[13px] ml-1.5">Install</a>
     </div>
   </div>
 </header>

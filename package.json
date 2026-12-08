@@ -1,7 +1,7 @@
 {
   "name": "lookci",
   "version": "0.1.0",
-  "description": "Visual regression and accessibility testing for real iOS app screens: pixel + accessibility-tree diffs from Maestro flows, with an MCP server for coding agents.",
+  "description": "Visual review for iOS and Android apps, built for AI coding agents.",
   "license": "Apache-2.0",
   "homepage": "https://ychetra.github.io/lookci/",
   "bugs": {
@@ -37,6 +37,8 @@
     "snapshot-testing",
     "ios",
     "ios-simulator",
+    "android",
+    "cursor",
     "maestro",
     "mobile-testing",
     "accessibility",

@@ -1,6 +1,6 @@
 # lookci
 
-Deterministic visual review for real mobile app screens: CLI + MCP server (Apache-2.0). Specs live in `docs/`; `docs/02-decision-log.md` is the source of truth for decisions (D1–D19) and `docs/05-spec.md` for behaviour.
+Deterministic visual review for real mobile app screens: CLI + MCP server (Apache-2.0). Specs live in `docs/`; `docs/02-decision-log.md` is the source of truth for decisions (D1–D25) and `docs/05-spec.md` for behaviour.
 
 ## Working here
 

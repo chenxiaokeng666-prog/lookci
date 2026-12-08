@@ -17,16 +17,24 @@ export type RunMeta = {
   /** false until capture finishes; unfinished runs are never the default run. Absent = finished. */
   complete?: boolean;
   screens: Record<string, { stable: boolean }>;
+  /** D25: runs of one matrix capture share this id (a run-id-shaped timestamp, so it sorts before its members) and its planned `batchSize`. */
+  batch?: string;
+  batchSize?: number;
 };
 
+/** "iPhone 17e", or "iPhone 17e · largeText" for a variant run: the header of a run in a batch (D25). */
+export const runLabel = (r: Pick<RunMeta, "fingerprint">): string => r.fingerprint.device + (r.fingerprint.variant ? ` · ${r.fingerprint.variant}` : "");
+
+/** The id format createRun makes (an ISO time with ":" and "." as "-"), so it sorts by time. */
+export const newRunId = () => new Date().toISOString().replace(/[:.]/g, "-");
+
 export type ScreenKind = "current" | "baseline" | "diff" | "a11y";
-/** Swarm review concerns (skills/lookci-swarm). Verdicts are opaque agent text; lookci only stores them. */
-export const CONCERNS = ["buttons", "a11y", "copy", "layout", "visual"] as const;
+/** Swarm review region concerns (D21, skills/lookci-swarm). Verdicts are opaque agent text; lookci only stores them. */
+export const CONCERNS = ["top", "bottom", "overflow", "pixel", "slop"] as const;
 export type Concern = (typeof CONCERNS)[number];
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 const SAFE_RUN = /^[A-Za-z0-9-]+$/;
-/** The id format createRun makes (an ISO time with ":" and "." as "-"), so it sorts by time. */
 const RUN_ID = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
 
 function check(kind: "screen" | "run", value: string): string {
@@ -42,6 +50,9 @@ const writeMeta = async (dir: string, meta: RunMeta) => {
   await rename(join(dir, "run.json.tmp"), join(dir, "run.json"));
 };
 const listDir = (p: string) => readdir(p).catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? [] : Promise.reject(e)));
+
+/** What `accept` would copy into and remove from a run's baselines. */
+export type AcceptPlan = { meta: RunMeta; accepted: string[]; removed: string[] };
 
 export function openStore(root = ".lookci") {
   const runDir = (runId: string) => join(root, "runs", check("run", runId));
@@ -76,6 +87,7 @@ export function openStore(root = ".lookci") {
     if (!isObj(meta) || meta.runId !== id || !isObj(meta.screens) || !Object.values(meta.screens).every(isObj))
       throw new Error(`Corrupt run.json in run ${JSON.stringify(id)}`);
     check("run", meta.fingerprintId);
+    if (meta.batch !== undefined) check("run", meta.batch);
     Object.keys(meta.screens).forEach((k) => check("screen", k));
     return meta;
   }
@@ -87,16 +99,39 @@ export function openStore(root = ".lookci") {
     return meta;
   }
 
+  /** D25: every run of the latest capture. A plain capture is one run. A matrix capture must have all its runs, finished: a gate never passes on part of a matrix. */
+  async function latestBatch(): Promise<RunMeta[]> {
+    const newest = await readRun(await latestRunId());
+    const { batch, batchSize } = newest;
+    if (batch === undefined) return [newest];
+    const runs: RunMeta[] = [];
+    for (const id of (await listDir(join(root, "runs"))).filter((d) => RUN_ID.test(d) && d >= batch).sort()) {
+      const meta = await readRun(id);
+      if (meta.batch === batch) runs.push(meta);
+    }
+    const bad = runs.find((r) => r.complete === false);
+    if (bad) throw new Error(`Run ${bad.runId} (${runLabel(bad)}) of the latest capture did not finish. Capture again, or pass --run <id> to use one run.`);
+    if (runs.length !== batchSize)
+      throw new Error(`The latest capture planned ${batchSize} run(s) but only ${runs.length} were captured: a device failed. Capture again, or pass --run <id> to use one run.`);
+    return runs;
+  }
+
   const store = {
     root,
     readRun,
     finishedRun,
+    latestBatch,
 
-    async createRun(opts: { fingerprint: Fingerprint; partial: boolean }): Promise<string> {
+    /** The run `runId` names, else every run of the latest capture (D25). */
+    async targetRuns(runId?: string): Promise<RunMeta[]> {
+      return runId === undefined ? latestBatch() : [await finishedRun(runId)];
+    },
+
+    async createRun(opts: { fingerprint: Fingerprint; partial: boolean; batch?: { id: string; size: number } }): Promise<string> {
       await mkdir(join(root, "runs"), { recursive: true });
       // Timestamp ids sort chronologically; retry on a same-millisecond collision.
       for (;;) {
-        const runId = new Date().toISOString().replace(/[:.]/g, "-");
+        const runId = newRunId();
         try {
           await mkdir(runDir(runId));
         } catch (e) {
@@ -106,6 +141,7 @@ export function openStore(root = ".lookci") {
         const meta: RunMeta = {
           runId, createdAt: new Date().toISOString(), fingerprint: opts.fingerprint,
           fingerprintId: fingerprintId(opts.fingerprint), partial: opts.partial, complete: false, screens: {},
+          ...(opts.batch && { batch: opts.batch.id, batchSize: opts.batch.size }),
         };
         await writeMeta(runDir(runId), meta);
         return runId;
@@ -152,17 +188,22 @@ export function openStore(root = ".lookci") {
      * Human-only (CLI). No MCP tool calls this (D11).
      * A full run without `keys` also removes baselines of screens the run no longer has;
      * a named key that is only in the baseline is removed.
+     * A `dark` variant run has only dark screens, stored as `home`: there `home@dark` names the same screen, so one `--screen` list fits a whole batch.
+     * Planning touches nothing, so a batch can plan every run before applying any (all or nothing).
      */
-    async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
+    async planAccept(runId?: string, keys?: string[]): Promise<AcceptPlan> {
       const meta = await finishedRun(runId);
       if (keys?.length === 0) throw new Error("No screens given; omit --screen to accept the whole run");
       const baseline = await store.baselineKeys(meta.fingerprintId);
       const inRun = (k: string) => Object.hasOwn(meta.screens, k);
-      const chosen = keys ? keys.map((k) => check("screen", k)) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];
+      const named = (k: string) => (meta.fingerprint.variant === "dark" && k.endsWith("@dark") ? k.slice(0, -"@dark".length) : k);
+      const chosen = keys ? keys.map((k) => named(check("screen", k))) : [...Object.keys(meta.screens), ...(meta.partial ? [] : baseline)];
       const unknown = chosen.filter((k) => !inRun(k) && !baseline.includes(k));
-      if (unknown.length) throw new Error(`Run ${meta.runId} has no screen(s): ${unknown.join(", ")}`);
-      const accepted = [...new Set(chosen.filter(inRun))].sort();
-      const removed = [...new Set(chosen.filter((k) => !inRun(k)))].sort();
+      if (unknown.length) throw new Error(`Run ${meta.runId} (${runLabel(meta)}) has no screen(s): ${unknown.join(", ")}`);
+      return { meta, accepted: [...new Set(chosen.filter(inRun))].sort(), removed: [...new Set(chosen.filter((k) => !inRun(k)))].sort() };
+    },
+
+    async applyAccept({ meta, accepted, removed }: AcceptPlan): Promise<void> {
       const dest = baseDir(meta.fingerprintId);
       await mkdir(dest, { recursive: true });
       for (const k of accepted) {
@@ -171,7 +212,12 @@ export function openStore(root = ".lookci") {
       for (const k of removed) {
         for (const ext of [".png", ".a11y.json"]) await rm(join(dest, k + ext), { force: true });
       }
-      return { accepted, removed };
+    },
+
+    async accept(runId?: string, keys?: string[]): Promise<{ accepted: string[]; removed: string[] }> {
+      const plan = await store.planAccept(runId, keys);
+      await store.applyAccept(plan);
+      return { accepted: plan.accepted, removed: plan.removed };
     },
 
     async writeIntent(runId: string | undefined, key: string, note: string): Promise<string> {

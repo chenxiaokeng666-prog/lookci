@@ -37,7 +37,12 @@ export function pickDevice(list: SimList, want: { name: string; runtime?: string
   return { udid: match.udid, name: match.name, runtime: match.runtime, booted: match.state === "Booted" };
 }
 
-export type DeviceSettings = { appearance: "light" | "dark"; locale: string; reduceMotion: boolean };
+/** D25: `simctl ui content_size` categories. `large` is the simulator default; the biggest is Accessibility XXXL (AX5). */
+export const DEFAULT_TEXT = "large";
+export const LARGE_TEXT = "accessibility-extra-extra-extra-large";
+
+/** `textSize` is set only when a run varies it, so ordinary runs touch nothing. */
+export type DeviceSettings = { appearance: "light" | "dark"; locale: string; reduceMotion: boolean; textSize?: string };
 
 /** argv for `xcrun simctl …`, one command per entry. Locale and Reduce Motion apply on next app launch. */
 export function determinismCommands(udid: string, s: DeviceSettings): string[][] {
@@ -46,6 +51,7 @@ export function determinismCommands(udid: string, s: DeviceSettings): string[][]
     ["status_bar", udid, "override", "--time", "9:41", "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
       "--cellularMode", "active", "--cellularBars", "4", "--batteryState", "charged", "--batteryLevel", "100"],
     ["ui", udid, "appearance", s.appearance],
+    ...(s.textSize ? [["ui", udid, "content_size", s.textSize]] : []),
     ["spawn", udid, "defaults", "write", "-g", "AppleLanguages", "-array", lang],
     ["spawn", udid, "defaults", "write", "-g", "AppleLocale", "-string", s.locale],
     ["spawn", udid, "defaults", "write", "com.apple.Accessibility", "ReduceMotionEnabled", "-bool", String(s.reduceMotion)],

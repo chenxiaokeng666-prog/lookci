@@ -2,16 +2,28 @@
 version: 1
 app:
   ios: build/Build/Products/Debug-iphonesimulator/MyApp.app  # built by your existing CI; lookci never builds
+  # android:                # Android emulator (D21): `lookci capture --platform android`
+  #   apk: app/build/outputs/apk/release/app-release.apk
+  #   package: com.example.myapp
 flows: .maestro/            # a flow file or a folder; each `takeScreenshot: <name>` is a screen
 device:
   ios:
-    name: iPhone 16
+    name: iPhone 16          # or a list, captured one at a time: [iPhone 17e, iPhone 17 Pro, iPhone 17 Pro Max]
     # runtime: iOS 18.2      # default: newest installed
+  # android:
+  #   avd: Pixel_9           # from `emulator -list-avds` (or a list); booted headless if not running, shut down after capture
+  #   timezone: UTC          # emulator zone (iOS inherits the host's)
+  #   fontScale: 1
+# variants: [largeText, dark]  # extra whole-run captures per device: biggest accessibility text, dark appearance
+# timeouts: { exec: 60, boot: 240, flow: 300 }  # seconds; a hung command or boot shuts the device lookci booted down
 determinism:
   locale: en_US
   appearance: [light, dark]  # dark screens are stored as <name>@dark
   reduceMotion: true
   masks: []                  # accessibilityIdentifiers painted out before diffing, e.g. [last-synced-label]
   tolerance: 0               # fraction of pixels allowed to differ (max 0.1)
+mode: yolo                   # yolo (default): the agent fixes every finding and re-reviews; review: you pick fixes screen by screen
+style:
+  allow: []                  # brand choices, e.g. [emoji-icon]: findings of a check with that name are dropped
 affected:                    # `lookci capture --affected <ref>` captures only these
   "src/screens/Settings/**": [settings, settings-edit]

@@ -2,11 +2,11 @@
 
 # lookci
 
-**Visual regression and accessibility testing for real iOS app screens, built for coding agents.**
+**Visual review for iOS and Android apps, built for AI coding agents.**
 
 Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude Code, Codex and any MCP client check every screen before you do.
 
-[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platform: iOS Simulator](https://img.shields.io/badge/platform-iOS%20Simulator-lightgrey.svg)](#how-it-stays-deterministic) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
+[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platforms: iOS and Android](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey.svg)](#how-it-stays-deterministic) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
 
 [Website](https://ychetra.github.io/lookci/) · [Docs](https://ychetra.github.io/lookci/docs/) · [MCP setup](https://ychetra.github.io/lookci/docs/mcp/) · [Discussions](https://github.com/ychetra/lookci/discussions)
 
@@ -24,7 +24,7 @@ A real run on a Flutter app (Pocketify) in the iOS Simulator. A button label cha
 
 ## Why lookci
 
-- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator and Maestro can drive it, lookci can diff it. No test code in your app. Example flows: [React Native / Expo](examples/flows/react-native.yaml), [Flutter](examples/flows/flutter.yaml).
+- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator or an Android emulator and Maestro can drive it, lookci can diff it. No test code in your app. Example flows: [React Native / Expo](examples/flows/react-native.yaml), [Flutter](examples/flows/flutter.yaml).
 - **Says *what* changed, not just "pixels differ".** The accessibility tree diff reports renamed buttons, removed text and shifted elements.
 - **Low-flake by design.** Pinned status bar, locale, appearance and Reduce Motion, settle detection, masks, and baselines kept per device fingerprint.
 - **Agent-native.** An MCP server and a ready-made skill let coding agents capture, diff and explain UI changes. Only humans accept baselines.
@@ -69,9 +69,9 @@ lookci review          # local HTML page with baseline / current / diff
 |---|---|
 | `capture [--screens a,b] [--affected <ref>]` | capture all screens, named ones, or those mapped to files changed since a git ref |
 | `diff [--run <id>] [--json]` | compare with baselines; text by default or JSON with `--json`; exit 1 on any change |
-| `review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel]` | print findings (with cached swarm verdicts) and write `review.html` in the run folder |
+| `review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,emoji-icon,placeholder-copy,vague-error]` | print findings (with cached swarm verdicts) and write `review.html` in the run folder |
 | `audit [--run <id>] [--json]` | check for missing labels, small targets and truncated text; output text or JSON ([rules](docs/audit.md)) |
-| `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only) |
+| `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only); across a matrix batch it is all or nothing, and in a `dark` variant run `home@dark` means `home` |
 | `mcp` | MCP server on stdio |
 
 **Exit codes:** `0` means success (no changes or findings for `diff` or `audit`), `1` means changes or findings, and `2` means an error.
@@ -84,21 +84,21 @@ Each result includes the `screen`, its `status`, and semantic `changes`.
 
 ## Use with coding agents
 
-Claude Code:
+Claude Code (plugin: MCP server + both skills in one step):
 
 ```sh
-claude mcp add lookci -- lookci mcp
+/plugin install lookci --marketplace ychetra/lookci
 ```
 
-Codex (`~/.codex/config.toml`):
+Or add only the MCP server:
 
-```toml
-[mcp_servers.lookci]
-command = "lookci"
-args = ["mcp"]
+```sh
+claude mcp add --scope user lookci -- lookci mcp   # Claude Code
+codex mcp add lookci -- lookci mcp                 # Codex
+agy mcp add lookci -- lookci mcp                   # Antigravity
 ```
 
-Then give your agent the loop in [`skills/lookci/SKILL.md`](skills/lookci/SKILL.md) (as a skill, or pasted into `AGENTS.md`). For several changed screens, [`skills/lookci-swarm/SKILL.md`](skills/lookci-swarm/SKILL.md) fans review out to up to five subagents, one per concern, and caches their verdicts so a screen whose pixels, tree and baseline are unchanged is reviewed once (screens with masked live regions are always re-reviewed).
+Then give your agent the loop in [`skills/lookci/SKILL.md`](skills/lookci/SKILL.md) (as a skill, or pasted into `AGENTS.md`). For several changed screens, [`skills/lookci-swarm/SKILL.md`](skills/lookci-swarm/SKILL.md) fans review out to at most three subagents (five for six or more changed screens) on a cheap model, and caches their verdicts so a screen whose pixels, tree and baseline are unchanged is reviewed once (screens with masked live regions are always re-reviewed).
 
 ## How it stays deterministic
 
@@ -120,7 +120,7 @@ Full rules and status: [`docs/05-spec.md`](docs/05-spec.md) §2.
 | **S1** | ✅ verified capture on iOS 26.3 via persistent `maestro mcp`; real fixtures committed (D15) |
 | **M1** | this repo: CLI + MCP, < 2% false diffs over 50 runs, 3 demo videos |
 | **M2** | hosted review portal + GitHub check (source-available, FSL) |
-| **v2.1** | Android |
+| **v2.1** | Android: capture, determinism and the Android checks are built behind `--platform android` ([`docs/09`](docs/09-spike-s2-android.md)); not yet called supported |
 
 ## Develop
 

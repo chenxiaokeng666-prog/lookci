@@ -254,3 +254,26 @@ test("maskRects falls back to max descendant width when root frame is empty (0x0
   };
   assert.deepEqual(maskRects(zeroRoot, new Set(["ts"]), 1170), [{ x: 48, y: 60, width: 300, height: 90 }]);
 });
+
+test("D25: a batch is every run of the latest capture; a failed or missing run makes it unusable, an explicit run id still works", async () => {
+  const store = await freshStore();
+  const batch = { id: "2026-01-01T00-00-00-000Z", size: 3 };
+  const shot = { png: png(10, 10, W), tree: tree("Save"), stable: true };
+  const make = async (device: string, finish = true) => {
+    const runId = await store.createRun({ fingerprint: { ...fp, device }, partial: false, batch });
+    await store.writeScreen(runId, "home", shot);
+    if (finish) await store.finishRun(runId);
+    return runId;
+  };
+  const a = await make("iPhone 17e");
+  const b = await make("iPhone 17 Pro");
+  await assert.rejects(store.latestBatch(), /planned 3 run\(s\) but only 2/);
+  assert.deepEqual((await store.targetRuns(a)).map((r) => r.runId), [a], "an explicit run id is one run");
+  const c = await make("iPhone 17 Pro Max", false);
+  await assert.rejects(store.latestBatch(), /did not finish/);
+  await store.finishRun(c);
+  assert.deepEqual((await store.latestBatch()).map((r) => r.runId), [a, b, c]);
+  // A plain capture after it is its own latest run; older batches never leak in.
+  const solo = await run(store, { home: { png: png(10, 10, W), tree: tree("Save") } });
+  assert.deepEqual((await store.targetRuns()).map((r) => r.runId), [solo]);
+});

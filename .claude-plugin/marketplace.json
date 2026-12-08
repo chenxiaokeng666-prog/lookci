@@ -1,0 +1,11 @@
+{
+  "name": "lookci",
+  "owner": { "name": "ychetra", "url": "https://github.com/ychetra" },
+  "plugins": [
+    {
+      "name": "lookci",
+      "source": "./",
+      "description": "Visual review for iOS and Android apps, built for AI coding agents."
+    }
+  ]
+}

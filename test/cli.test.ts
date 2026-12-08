@@ -5,6 +5,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
+import { fingerprintId } from "../src/fingerprint.ts";
 import { openStore } from "../src/store.ts";
 import { png } from "./helpers.ts";
 
@@ -51,6 +52,10 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   const html = await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8");
   assert.match(html, /Renamed &lt;Save&gt;/);
   assert.match(html, /diffs\/home\.png/);
+  assert.match(html, /annotated\/home\.png/);
+  assert.match(html, /@media print\{.*section\{break-after:page/);
+  const drawn = await readFile(join(dir, ".lookci", "runs", r2, "annotated", "home.png"));
+  assert.equal(drawn.subarray(1, 4).toString(), "PNG");
 });
 
 test("diff exits 2 when there is no capture to compare", async () => {
@@ -199,4 +204,52 @@ test("review --screens --check prints the sliced findings and rejects unknown ch
     assert.equal(empty.code, 2, `${flag} ,`);
     assert.match(empty.out, /Empty screens or checks/);
   }
+});
+
+test("D25: with a matrix capture, diff and accept cover every device's run; --run picks one; each device gets its own baseline", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const batch = { id: "2000-01-01T00-00-00-000Z", size: 2 };
+  const ids: string[] = [];
+  for (const device of ["iPhone 17e", "iPhone 17 Pro Max"]) {
+    const runId = await store.createRun({ fingerprint: { ...fp, device }, partial: false, batch });
+    await store.writeScreen(runId, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+    await store.finishRun(runId);
+    ids.push(runId);
+  }
+  const d = run(dir, "diff");
+  assert.equal(d.code, 1, d.out);
+  assert.match(d.out, /## iPhone 17e \(run .*\n[\s\S]*## iPhone 17 Pro Max \(run /);
+  const json = JSON.parse(run(dir, "diff", "--json").out) as { runs: { device: string }[] };
+  assert.deepEqual(json.runs.map((r) => r.device), ["iPhone 17e", "iPhone 17 Pro Max"]);
+  const a = run(dir, "accept");
+  assert.match(a.out, /iPhone 17e: Accepted 1 screen[\s\S]*iPhone 17 Pro Max: Accepted 1 screen/);
+  assert.equal(run(dir, "diff").code, 0);
+  assert.equal(run(dir, "diff", "--run", ids[0]!).out.includes("##"), false);
+});
+
+test("accept across a batch is all or nothing: a --screen key missing from any run changes no baseline; home@dark names home in a dark-variant run", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const batch = { id: "2000-01-01T00-00-00-000Z", size: 2 };
+  const make = async (variant: "dark" | undefined, keys: string[]) => {
+    const fingerprint = { ...fp, ...(variant && { variant }) };
+    const runId = await store.createRun({ fingerprint, partial: false, batch });
+    for (const k of keys) await store.writeScreen(runId, k, { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+    await store.finishRun(runId);
+    return fingerprintId(fingerprint);
+  };
+  const plain = await make(undefined, ["home", "home@dark"]);
+  const dark = await make("dark", ["home"]);
+
+  const bad = run(dir, "accept", "--screen", "home,nope");
+  assert.equal(bad.code, 2, bad.out);
+  assert.match(bad.out, /has no screen\(s\): nope/);
+  assert.deepEqual([await store.baselineKeys(plain), await store.baselineKeys(dark)], [[], []], "nothing copied before the bad key was found");
+
+  // In the dark-variant run every screen is dark, so `home@dark` is its `home`: one --screen list fits the whole batch.
+  const ok = run(dir, "accept", "--screen", "home@dark");
+  assert.equal(ok.code, 0, ok.out);
+  assert.deepEqual(await store.baselineKeys(plain), ["home@dark"]);
+  assert.deepEqual(await store.baselineKeys(dark), ["home"]);
 });

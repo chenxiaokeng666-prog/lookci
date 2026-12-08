@@ -1,0 +1,245 @@
+{
+  "screen": {
+    "w": 393,
+    "h": 854
+  },
+  "review": {
+    "findings": [
+      {
+        "check": "a11y",
+        "severity": "warn",
+        "rect": [
+          24,
+          162,
+          326,
+          38
+        ],
+        "note": "text \"Choose the plan th…\" looks truncated"
+      },
+      {
+        "check": "placeholder-copy",
+        "severity": "warn",
+        "rect": [
+          92,
+          278,
+          177,
+          21
+        ],
+        "note": "text \"John Doe\" looks like placeholder copy"
+      },
+      {
+        "check": "clipped",
+        "severity": "warn",
+        "rect": [
+          60,
+          430,
+          409,
+          26
+        ],
+        "note": "text \"Sync on iPhone, iPad, Mac, Ap…\" extends 76 pt past the screen's right edge"
+      },
+      {
+        "check": "clipped",
+        "severity": "warn",
+        "rect": [
+          74,
+          515,
+          280,
+          56
+        ],
+        "note": "text \"Every plan on every device, …\" extends 23 pt past the bottom of its parent"
+      },
+      {
+        "check": "overlap",
+        "severity": "warn",
+        "rect": [
+          259,
+          523,
+          79,
+          25
+        ],
+        "note": "button \"Skip\" overlaps button \"Premium annual\" by 79×25 pt"
+      },
+      {
+        "check": "contrast",
+        "severity": "warn",
+        "rect": [
+          24,
+          726,
+          346,
+          21
+        ],
+        "note": "text \"No charge today. Cancel anytime in Settings.\" contrast 1.4:1, under 4.5"
+      },
+      {
+        "check": "a11y",
+        "severity": "warn",
+        "rect": [
+          24,
+          820,
+          346,
+          34
+        ],
+        "note": "button \"Start free trial\" target 346×34 pt, under 44"
+      },
+      {
+        "check": "insets",
+        "severity": "warn",
+        "rect": [
+          24,
+          820,
+          346,
+          34
+        ],
+        "note": "button \"Start free trial\" sits in the bottom 34 pt (home indicator)"
+      },
+      {
+        "check": "emoji-icon",
+        "severity": "suggest",
+        "rect": [
+          36,
+          275,
+          44,
+          44
+        ],
+        "note": "image \"👤\" is only an emoji; use an icon or add text"
+      }
+    ],
+    "text": "11 checks, 9 findings\nplans  warn     a11y              24,162 326×38 pt  text \"Choose the plan th…\" looks truncated\nplans  warn     placeholder-copy  92,278 177×21 pt  text \"John Doe\" looks like placeholder copy\nplans  warn     clipped           60,430 409×26 pt  text \"Sync on iPhone, iPad, Mac, Ap…\" extends 76 pt past the screen's right edge\nplans  warn     clipped           74,515 280×56 pt  text \"Every plan on every device, …\" extends 23 pt past the bottom of its parent\nplans  warn     overlap           259,523 79×25 pt  button \"Skip\" overlaps button \"Premium annual\" by 79×25 pt\nplans  warn     contrast          24,726 346×21 pt  text \"No charge today. Cancel anytime in Settings.\" contrast 1.4:1, under 4.5\nplans  warn     a11y              24,820 346×34 pt  button \"Start free trial\" target 346×34 pt, under 44\nplans  warn     insets            24,820 346×34 pt  button \"Start free trial\" sits in the bottom 34 pt (home indicator)\nplans  suggest  emoji-icon        36,275 44×44 pt  image \"👤\" is only an emoji; use an icon or add text\ncached  plans  slop  purple to pink gradient hero: brand choice, keep or change"
+  },
+  "reviewAfter": {
+    "findings": 0,
+    "text": "11 checks, 0 findings"
+  },
+  "diff": {
+    "text": "plans  CHANGED  pixels 50.80%  (14 semantic)\n  - text \"Choose the plan th…\"\n  - image \"👤\"\n  ~ text \"John Doe\" → \"Alex Rivera\"\n  - text \"Sync on iPhone, iPad, Mac, Apple Watch and the web\"\n  - text \"Every plan on every device, synced as you go. Billed yearly after your 7-day free trial ends, unless you cancel in Settings before it is over.\"\n  ~ button \"Start free trial\" moved (0, -114), resized 345.84×34.16 → 345.84×56.02\n  + text \"Choose the plan that fits your day\"\n  + text \"Sync on iPhone, iPad and Mac\"\n  + text \"7 days free, then yearly\"\n  + text \"Save 37%\"\n  + text \"$5.00/mo\"\n  + link \"Restore purchases\"\n  + link \"Terms\"\n  + link \"Privacy\"\n  ↕ button \"Skip\" shifted (+31, -473)\n  ↕ 4 elements shifted (0, -82)\n  ↕ text \"No charge today. Cancel anytime in Settings.\" shifted (0, -52)\n\n1 screens: 1 changed",
+    "regions": [
+      [
+        0,
+        0,
+        393,
+        367
+      ],
+      [
+        32,
+        271,
+        53.5,
+        52
+      ],
+      [
+        92.5,
+        281,
+        88.5,
+        13.5
+      ],
+      [
+        279.5,
+        293.5,
+        73,
+        9
+      ],
+      [
+        215.5,
+        438,
+        173,
+        14.5
+      ],
+      [
+        214.5,
+        492,
+        69,
+        20
+      ],
+      [
+        22.5,
+        516.5,
+        348,
+        114.5
+      ],
+      [
+        74.5,
+        570.5,
+        65.5,
+        22.5
+      ],
+      [
+        39.5,
+        583.5,
+        23,
+        21.5
+      ],
+      [
+        75,
+        599.5,
+        119.5,
+        12.5
+      ],
+      [
+        22.5,
+        640,
+        348,
+        122
+      ],
+      [
+        39.5,
+        659,
+        168.5,
+        35.5
+      ],
+      [
+        268,
+        658.5,
+        85,
+        31
+      ],
+      [
+        213.5,
+        677,
+        49,
+        12.5
+      ],
+      [
+        78,
+        782,
+        45,
+        9
+      ],
+      [
+        128,
+        781.5,
+        61.5,
+        11.5
+      ],
+      [
+        210,
+        782,
+        36,
+        9
+      ],
+      [
+        271,
+        781,
+        43.5,
+        12
+      ],
+      [
+        197.5,
+        786,
+        2,
+        2
+      ],
+      [
+        256,
+        786,
+        2,
+        2
+      ],
+      [
+        22.5,
+        811.5,
+        348,
+        43
+      ]
+    ]
+  }
+}

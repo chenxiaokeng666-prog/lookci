@@ -62,7 +62,7 @@ export function formatDiff(results: ScreenResult[], opts: { noBaselineFor?: stri
   const width = Math.max(0, ...results.map((r) => r.screen.length)) + 2;
   const out: string[] = [];
   if (opts.noBaselineFor) {
-    out.push(`No baselines for fingerprint ${opts.noBaselineFor} (new device, runtime or Xcode). Review the captures, then run \`lookci accept\` to re-baseline.`);
+    out.push(`No baselines for fingerprint ${opts.noBaselineFor} (new device, runtime, Xcode or platform). Review the captures, then run \`lookci accept\` to re-baseline.`);
   }
   for (const r of results) {
     const name = r.screen.padEnd(width);
@@ -94,6 +94,7 @@ export function formatAudit(screens: { screen: string; findings: AuditFinding[] 
     }
     out.push(screen);
     for (const { rule, element: el } of findings) {
+      // shortcut: the audit text says pt for Android dp too (the finding carries no platform); upgrade when AuditFinding carries the unit.
       const size = rule === "small-target" ? `  ${el.frame.width}×${el.frame.height} pt` : "";
       out.push(`  ${rule}  ${describe(el)}${idTag(el)}${size}`);
     }

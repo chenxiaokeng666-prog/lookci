@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "name": "io.github.ychetra/lookci",
+  "description": "Visual review for iOS and Android apps, built for AI coding agents.",
+  "repository": { "url": "https://github.com/ychetra/lookci", "source": "github" },
+  "websiteUrl": "https://ychetra.github.io/lookci/",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "lookci",
+      "version": "0.1.0",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}
