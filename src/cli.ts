@@ -16,7 +16,7 @@ const USAGE = `Usage: lookci <command> [options]
   init                               write an example lookci.yml
   capture [--screens a,b] [--affected <git-ref>]
                                      run flows on the simulator, store screens
-  diff [--run <id>]                  compare with baselines (exit 1 on any change)
+  diff [--run <id>] [--json]         compare with baselines (exit 1 on any change)
   review [--run <id>]                write a local HTML review page
   audit [--run <id>]                 accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
@@ -27,7 +27,7 @@ const str = { type: "string" } as const;
 const OPTIONS = {
   init: {},
   capture: { screens: str, affected: str },
-  diff: { run: str },
+  diff: { run: str, json: { type: "boolean" as const } },
   review: { run: str },
   audit: { run: str },
   accept: { run: str, screen: str },
@@ -79,7 +79,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected", string>>;
+    values: Partial<Record<"run" | "screens" | "screen" | "affected", string>> & { json?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
@@ -98,7 +98,21 @@ async function main(argv: string[]): Promise<number | "serving"> {
       return 0;
     }
     case "diff": {
-      const r = await diffText(store, await optionalConfig(), values.run);
+      const config = await optionalConfig();
+      if (values.json) {
+        const { run, results } = await compareRun(store, {
+          runId: values.run,
+          masks: config?.determinism.masks,
+          tolerance: config?.determinism.tolerance,
+        });
+        const screens = results.map(({ pixelRatio, ...result }) => ({
+          ...result,
+          ...(pixelRatio !== undefined && { pixelPercent: pixelRatio * 100 }),
+        }));
+        console.log(JSON.stringify({ runId: run.runId, results: screens }));
+        return results.some((result) => result.status !== "unchanged") ? 1 : 0;
+      }
+      const r = await diffText(store, config, values.run);
       console.log(r.text);
       return r.changed ? 1 : 0;
     }

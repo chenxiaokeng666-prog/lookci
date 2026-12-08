@@ -68,13 +68,17 @@ lookci review          # local HTML page with baseline / current / diff
 | Command | Does |
 |---|---|
 | `capture [--screens a,b] [--affected <ref>]` | capture all screens, named ones, or those mapped to files changed since a git ref |
-| `diff [--run <id>]` | text report; exit 1 on any change |
+| `diff [--run <id>] [--json]` | compare with baselines; text by default or JSON with `--json`; exit 1 on any change |
 | `review [--run <id>]` | `review.html` in the run folder |
 | `audit [--run <id>]` | missing labels, targets under 44×44 pt, truncated text |
 | `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only) |
 | `mcp` | MCP server on stdio |
 
 See [`examples/lookci.yml`](examples/lookci.yml) for every config field.
+
+`diff --json` prints the `runId` and a `results` array in screen-name order.
+Each result includes the `screen`, its `status`, and semantic `changes`.
+`pixelPercent` is the percentage of changed pixels and is omitted for new or missing screens.
 
 ## Use with coding agents
 

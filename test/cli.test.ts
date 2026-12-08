@@ -53,6 +53,39 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   assert.match(html, /diffs\/home\.png/);
 });
 
+test("diff --json reports deterministic per-screen results and preserves exit codes", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const before = { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true };
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r1, "home", before);
+  await store.writeScreen(r1, "removed", before);
+  await store.finishRun(r1);
+  await store.accept(r1);
+
+  const r2 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r2, "home", { png: png(10, 10, [0, 0, 0]), tree: tree("Submit"), stable: true });
+  await store.writeScreen(r2, "settings", before);
+  await store.finishRun(r2);
+
+  const changed = run(dir, "diff", "--run", r2, "--json");
+  assert.equal(changed.code, 1, changed.out);
+  const report = JSON.parse(changed.out);
+  assert.equal(report.runId, r2);
+  assert.deepEqual(report.results.map((result: { status: string }) => result.status), ["changed", "missing", "new"]);
+  assert.equal(report.results[0].screen, "home");
+  assert.equal(report.results[0].pixelPercent, 100);
+  assert.equal(report.results[0].changes[0].before.label, "Save");
+  assert.equal(report.results[0].changes[0].after.label, "Submit");
+  assert.equal(Object.hasOwn(report.results[1], "pixelPercent"), false);
+  assert.equal(Object.hasOwn(report.results[2], "pixelPercent"), false);
+  assert.equal(run(dir, "diff", "--json").out, changed.out);
+
+  const unchanged = run(dir, "diff", "--run", r1, "--json");
+  assert.equal(unchanged.code, 0, unchanged.out);
+  assert.equal(JSON.parse(unchanged.out).results[0].pixelPercent, 0);
+});
+
 test("options are per command: accept rejects capture's --screens instead of accepting everything", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
   const r = run(dir, "accept", "--screens", "home");
