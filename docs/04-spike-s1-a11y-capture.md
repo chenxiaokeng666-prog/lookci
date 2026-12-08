@@ -44,7 +44,7 @@ Known (docs): `takeScreenshot` writes a PNG into the flow's artifact bundle. Not
 
 | Bar | Requirement | Result |
 |---|---|---|
-| Correctness | PNG + tree match on 5/5 screens | ✅ **5/5 screens** on iOS Settings (`maestro mcp`) and 5/5 on 5-screen SwiftUI `LookciDemo.app` (Journaly's Expo 58 Release simulator build hit a prebuilt `ExpoApplication` module crash; dogfood 50-run gate moves to M1.1 once Journaly builds cleanly) |
+| Correctness | PNG + tree match on 5/5 screens | ✅ **5/5 screens** on iOS Settings (`maestro mcp`) and 5/5 on 5-screen SwiftUI `LookciDemo.app` (Journaly's Expo 58 Release simulator build hit a prebuilt `ExpoApplication` module crash; dogfood 50-run gate moved to Pocketify (Flutter) and passed with 0/200 false diffs on 2026-12-08, see [#1](https://github.com/ychetra/lookci/issues/1#issuecomment-7509278034)) |
 | Speed | Segment overhead ≤ 2× single `maestro test` | ✅ **35.2 s vs 44.1 s (0.80×)** using persistent `maestro mcp` (`inspect_screen` 121–147 ms/screen); full end-to-end `lookci capture` (install + determinism + 5 segments + settle + 10 masked hierarchies) = **52.1 s** |
 | Stability | 0 pixel diffs between two runs after settle | ✅ **5/5 `unchanged`** (0 changed pixels, 0 semantic diffs, exit 0) on `LookciDemo.app` with live changing Unix timestamp masked by `accessibilityIdentifier: dynamic-timestamp` |
 

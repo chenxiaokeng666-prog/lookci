@@ -1,7 +1,7 @@
 {
   "name": "lookci",
   "version": "0.1.0",
-  "description": "Deterministic visual review for real mobile app screens. Runs on your Mac, any stack. Your coding agent checks every screen before you do.",
+  "description": "Visual regression and accessibility testing for real iOS app screens: pixel + accessibility-tree diffs from Maestro flows, with an MCP server for coding agents.",
   "license": "Apache-2.0",
   "homepage": "https://ychetra.github.io/lookci/",
   "bugs": {
@@ -31,13 +31,26 @@
     "url": "git+https://github.com/ychetra/lookci.git"
   },
   "keywords": [
+    "visual-regression",
     "visual-testing",
     "screenshot-testing",
+    "snapshot-testing",
     "ios",
-    "react-native",
+    "ios-simulator",
     "maestro",
+    "mobile-testing",
+    "accessibility",
+    "a11y",
     "mcp",
-    "ai-agents"
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "codex",
+    "ai-agents",
+    "react-native",
+    "flutter",
+    "swiftui",
+    "cli"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
