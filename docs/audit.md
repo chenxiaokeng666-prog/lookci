@@ -1,6 +1,6 @@
 # `lookci audit` rules
 
-`lookci audit [--run <id>]` checks the accessibility tree of every screen in a run (the latest by default) and exits 1 if any screen has a finding. The rules are deterministic: no model, no network. They live in `auditA11y` in [`src/a11y.ts`](../src/a11y.ts).
+`lookci audit [--run <id>] [--json]` checks the accessibility tree of every screen in a run (the latest by default) and exits 1 if any screen has a finding. The rules are deterministic: no model, no network. They live in `auditA11y` in [`src/a11y.ts`](../src/a11y.ts).
 
 ```
 home  ok
@@ -9,6 +9,8 @@ settings
   small-target  textfield "Code"  120×30 pt
   truncated  text "Your plan renews on the 3rd of every…"
 ```
+
+For CI scripts, use `lookci audit --json`. It prints one JSON object with the `runId` and a `screens` array in screen-name order. Each screen has a `screen` name and a `findings` array (empty if it passes); each finding contains a `rule` and the affected `element`. The exit code is the same in either format.
 
 "Interactive" below means an element with one of these roles: `button`, `link`, `switch`, `checkbox`, `textfield`, `slider`, `tab`, `menuitem`, `cell`.
 

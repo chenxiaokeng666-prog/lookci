@@ -18,7 +18,7 @@ const USAGE = `Usage: lookci <command> [options]
                                      run flows on the simulator, store screens
   diff [--run <id>] [--json]         compare with baselines (exit 1 on any change)
   review [--run <id>]                write a local HTML review page
-  audit [--run <id>]                 accessibility audit (exit 1 on findings)
+  audit [--run <id>] [--json]        accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
   mcp                                MCP server on stdio, for coding agents
 
@@ -31,7 +31,7 @@ const OPTIONS = {
   capture: { screens: str, affected: str },
   diff: { run: str, json: { type: "boolean" as const } },
   review: { run: str },
-  audit: { run: str },
+  audit: { run: str, json: { type: "boolean" as const } },
   accept: { run: str, screen: str },
   mcp: {},
 };
@@ -122,8 +122,8 @@ async function main(argv: string[]): Promise<number | "serving"> {
       console.log(`Wrote ${await review(store, await optionalConfig(), values.run)}`);
       return 0;
     case "audit": {
-      const { screens } = await auditRun(store, values.run);
-      console.log(formatAudit(screens));
+      const { run, screens } = await auditRun(store, values.run);
+      console.log(values.json ? JSON.stringify({ runId: run.runId, screens }) : formatAudit(screens));
       return screens.some((s) => s.findings.length) ? 1 : 0;
     }
     case "accept": {

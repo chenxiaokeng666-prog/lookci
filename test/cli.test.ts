@@ -93,6 +93,31 @@ test("diff --json reports deterministic per-screen results and preserves exit co
   assert.equal(JSON.parse(unchanged.out).results[0].pixelPercent, 0);
 });
 
+test("audit --json reports findings in screen-name order and exits 1", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const runId = await store.createRun({ fingerprint: fp, partial: false });
+  const pngBytes = png(10, 10, [255, 255, 255]);
+  const field: A11yNode = { role: "textfield", id: "email", frame: { x: 0, y: 0, width: 120, height: 44 } };
+  await store.writeScreen(runId, "settings", { png: pngBytes, tree: field, stable: true });
+  await store.writeScreen(runId, "home", {
+    png: pngBytes,
+    tree: { role: "text", label: "Welcome", frame: { x: 0, y: 0, width: 100, height: 20 } },
+    stable: true,
+  });
+  await store.finishRun(runId);
+
+  const audit = run(dir, "audit", "--run", runId, "--json");
+  assert.equal(audit.code, 1, audit.out);
+  assert.deepEqual(JSON.parse(audit.out), {
+    runId,
+    screens: [
+      { screen: "home", findings: [] },
+      { screen: "settings", findings: [{ rule: "missing-label", element: field }] },
+    ],
+  });
+});
+
 test("options are per command: accept rejects capture's --screens instead of accepting everything", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
   const r = run(dir, "accept", "--screens", "home");
