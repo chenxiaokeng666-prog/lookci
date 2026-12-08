@@ -6,11 +6,7 @@
 
 Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude Code, Codex and any MCP client check every screen before you do.
 
-[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents)
-[![Platform: iOS Simulator](https://img.shields.io/badge/platform-iOS%20Simulator-lightgrey.svg)](#how-it-stays-deterministic)
-[![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
+[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platform: iOS Simulator](https://img.shields.io/badge/platform-iOS%20Simulator-lightgrey.svg)](#how-it-stays-deterministic) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
 
 [Website](https://ychetra.github.io/lookci/) · [Docs](https://ychetra.github.io/lookci/docs/) · [MCP setup](https://ychetra.github.io/lookci/docs/mcp/) · [Discussions](https://github.com/ychetra/lookci/discussions)
 
@@ -19,6 +15,12 @@ Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude
 </div>
 
 > **Status: pre-alpha.** The diff engine, store, CLI, MCP server, and real-simulator capture (Spike S1, [`docs/04`](docs/04-spike-s1-a11y-capture.md)) are built and verified end-to-end on iOS 26.3 + Maestro 2.13.0. Not on npm yet; install from GitHub with `npm i -g github:ychetra/lookci`.
+
+## See it catch a regression
+
+A real run on a Flutter app (Pocketify) in the iOS Simulator. A button label changed from "Let's go" to "Let's start". lookci marks the screen CHANGED and names the exact text change; the other three screens stay unchanged. In a 50-run stability check on the same four screens, it reported 0 false diffs out of 200.
+
+<img src="docs/assets/demo-regression.gif" alt="Baseline, changed build and diff of the Pocketify welcome screen: the button text changed from Let's go to Let's start, and lookci reports hello CHANGED, pixels 0.10%, 1 semantic change" width="760">
 
 ## Why lookci
 
