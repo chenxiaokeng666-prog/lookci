@@ -4,7 +4,7 @@ Issues and pull requests are welcome. Spotted a wrong diff, a flaky capture, a c
 
 ## Report an issue
 
-- **Bug:** use the *Bug report* template. Include your platform (iOS simulator or Android emulator, OS version), the command you ran, and the output. Attach the PNGs if a diff looks wrong.
+- **Bug:** use the *Bug report* template. Include your platform (macOS, Xcode and iOS simulator versions; Android is not supported yet), the command you ran, and the output. Attach the PNGs if a diff looks wrong.
 - **Idea:** use the *Feature request* template and describe the problem before the solution.
 - **Security hole:** do not open a public issue. See [SECURITY.md](SECURITY.md).
 
