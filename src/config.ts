@@ -6,13 +6,23 @@ import { z } from "zod";
 
 const Appearance = z.enum(["light", "dark"]);
 
+// Android values reach `adb shell` (a device-side shell) and the emulator argv: allow-list them, never escape them.
+const AndroidPackage = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/, "use an application id like com.example.app");
+const Avd = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/, "use the AVD name from `emulator -list-avds`");
+const Timezone = z.string().regex(/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/, "use an IANA zone like Europe/Paris");
+
 const Schema = z.strictObject({
   version: z.literal(1),
-  app: z.strictObject({ ios: z.string().min(1) }),
+  app: z.strictObject({
+    ios: z.string().min(1).optional(),
+    android: z.strictObject({ apk: z.string().min(1), package: AndroidPackage }).optional(),
+  }),
   /** A Maestro flow file or a directory of flows. */
   flows: z.string().min(1),
   device: z.strictObject({
-    ios: z.strictObject({ name: z.string().min(1), runtime: z.string().min(1).optional() }),
+    ios: z.strictObject({ name: z.string().min(1), runtime: z.string().min(1).optional() }).optional(),
+    /** D21: `timezone` is the emulator's zone (iOS inherits the host's); `fontScale` is Settings > Font size (1 = default). */
+    android: z.strictObject({ avd: Avd, timezone: Timezone.default("UTC"), fontScale: z.number().min(0.85).max(2).default(1) }).optional(),
   }),
   determinism: z
     .strictObject({
@@ -32,9 +42,25 @@ const Schema = z.strictObject({
   style: z.strictObject({ allow: z.array(z.string().min(1)).default([]) }).prefault({}),
   /** glob → screen names, for `capture --affected`. */
   affected: z.record(z.string(), z.array(z.string().min(1))).default({}),
+}).superRefine((c, ctx) => {
+  if (!c.app.ios && !c.app.android) ctx.addIssue({ code: "custom", path: ["app"], message: "configure at least one platform: app.ios or app.android" });
+  for (const p of ["ios", "android"] as const) {
+    if (c.app[p] && !c.device[p]) ctx.addIssue({ code: "custom", path: ["device", p], message: `device.${p} is required when app.${p} is set` });
+  }
 });
 
 export type Config = z.infer<typeof Schema>;
+
+export type Platform = "ios" | "android";
+
+/** The platform to capture: the one asked for (it must be configured), else the only configured one, else ios. */
+export function resolvePlatform(config: Config, want?: Platform): Platform {
+  if (want) {
+    if (!config.app[want]) throw new Error(`No app.${want} in lookci.yml; cannot capture ${want}.`);
+    return want;
+  }
+  return !config.app.ios && config.app.android ? "android" : "ios";
+}
 
 export class ConfigError extends Error {}
 

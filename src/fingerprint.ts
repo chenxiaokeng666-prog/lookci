@@ -1,15 +1,11 @@
 // Environment fingerprint (docs/05-spec.md §2 rule 6): baselines are stored per id,
-// so a compare across Xcode / runtime / device changes cannot happen.
+// so a compare across Xcode / runtime / device / platform changes cannot happen.
 import { createHash } from "node:crypto";
 
-export type Fingerprint = {
-  platform: "ios";
-  device: string;
-  runtime: string;
-  xcode: string;
-  macos: string;
-  arch: string;
-};
+export type Fingerprint =
+  | { platform: "ios"; device: string; runtime: string; xcode: string; macos: string; arch: string }
+  // image = ro.build.fingerprint (system image build); fontScale and tz are what lookci pinned (D21).
+  | { platform: "android"; device: string; api: string; image: string; abi: string; density: number; fontScale: number; tz: string };
 
 export function fingerprintId(fp: Fingerprint): string {
   const canonical = JSON.stringify(Object.entries(fp).sort(([a], [b]) => a.localeCompare(b)));

@@ -9,6 +9,9 @@ export type A11yNode = {
   value?: string;
   frame: Frame;
   children?: A11yNode[];
+  /** Root only. Absent = iOS (points). `android`: frames are dp, and `insets` are the status bar and gesture bar heights in dp (D21). */
+  platform?: "android";
+  insets?: { top: number; bottom: number };
 };
 
 export type A11yElement = Omit<A11yNode, "children">;
@@ -30,6 +33,8 @@ export const INTERACTIVE_ROLES = new Set([
 const MOVE_TOLERANCE_PT = 2;
 const NEAR_PT = 24;
 const MIN_TARGET_PT = 44;
+const MIN_TARGET_DP = 48;
+const MIN_TARGET_EDGE_DP = 32; // Google ATF TouchTargetSizeCheck: controls at the screen edge
 
 /** Meaningful elements in document order. Pure layout containers are dropped. */
 export function flatten(node: A11yNode, out: A11yElement[] = []): A11yElement[] {
@@ -109,7 +114,17 @@ export function diffA11y(beforeTree: A11yNode, afterTree: A11yNode): A11yChange[
   return changes;
 }
 
-/** Deterministic a11y rules (§3.4). iOS points; Android (48 dp) arrives with v2.1. */
+/** Smallest touch target for the tree's platform: 44 pt on iOS, 48 dp on Android. */
+export const minTarget = (tree: A11yNode): number => (tree.platform === "android" ? MIN_TARGET_DP : MIN_TARGET_PT);
+
+// shortcut: any screen-edge contact (either axis) relaxes both sides to 32 dp; ATF's exact edge rule is not ported. Upgrade if edge-hugging 40 dp rows get missed.
+export function targetMinAt(tree: A11yNode, f: Frame): number {
+  const s = tree.frame;
+  const atEdge = f.x <= s.x + 1 || f.y <= s.y + 1 || f.x + f.width >= s.x + s.width - 1 || f.y + f.height >= s.y + s.height - 1;
+  return tree.platform === "android" && atEdge ? MIN_TARGET_EDGE_DP : minTarget(tree);
+}
+
+/** Deterministic a11y rules (§3.4). iOS points (44); Android dp (48, 32 at the screen edge). */
 export function auditA11y(tree: A11yNode): AuditFinding[] {
   const findings: AuditFinding[] = [];
   for (const el of flatten(tree)) {
@@ -117,7 +132,8 @@ export function auditA11y(tree: A11yNode): AuditFinding[] {
     if (interactive && !el.label && !(el.role === "textfield" && el.value)) {
       findings.push({ rule: "missing-label", element: el });
     }
-    if (interactive && (el.frame.width < MIN_TARGET_PT || el.frame.height < MIN_TARGET_PT)) {
+    const min = targetMinAt(tree, el.frame);
+    if (interactive && (el.frame.width < min || el.frame.height < min)) {
       findings.push({ rule: "small-target", element: el });
     }
     if (el.label && /(…|\.\.\.)$/.test(el.label.trim())) findings.push({ rule: "truncated", element: el });
@@ -138,13 +154,13 @@ export function leaves(node: A11yNode, out: A11yNode[] = []): A11yNode[] {
 }
 const element = ({ children: _children, ...el }: A11yNode): A11yElement => el;
 
-// shortcut: iOS notch-class bands (47 pt top, 34 pt bottom) because the stripped status bar is not kept in the tree; on Android (px, no dp conversion yet) they are lower bounds. Upgrade when the tree carries insets (D21).
+// shortcut: iOS notch-class bands (47 pt top, 34 pt bottom) because the stripped status bar is not kept in the iOS tree. Android trees carry measured `insets` (dp) and skip these. Upgrade iOS when its tree carries insets.
 export const TOP_BAND_PT = 47;
 export const BOTTOM_BAND_PT = 34;
 const MIN_BANDED_SCREEN_PT = 800; // iPhone SE/8 (≤ 736 pt) have a 20 pt status bar and no home indicator: bands unknown
 const INSET_TOLERANCE_PT = 1;
 
-export type InsetViolation = { element: A11yElement; band: "top" | "bottom" };
+export type InsetViolation = { element: A11yElement; band: "top" | "bottom"; size: number };
 
 /**
  * Text or controls lying entirely inside the status-bar band or the home-indicator band.
@@ -152,15 +168,16 @@ export type InsetViolation = { element: A11yElement; band: "top" | "bottom" };
  */
 export function insetViolations(tree: A11yNode): InsetViolation[] {
   const s = tree.frame;
-  if (s.width <= 0 || s.height < MIN_BANDED_SCREEN_PT) return [];
+  const { top, bottom } = tree.insets ?? { top: TOP_BAND_PT, bottom: BOTTOM_BAND_PT };
+  if (s.width <= 0 || s.height <= 0 || (!tree.insets && s.height < MIN_BANDED_SCREEN_PT)) return [];
   const bands = [
-    { band: "top" as const, from: s.y, to: s.y + TOP_BAND_PT },
-    { band: "bottom" as const, from: s.y + s.height - BOTTOM_BAND_PT, to: s.y + s.height },
+    { band: "top" as const, size: top, from: s.y, to: s.y + top },
+    { band: "bottom" as const, size: bottom, from: s.y + s.height - bottom, to: s.y + s.height },
   ];
   const out: InsetViolation[] = [];
   for (const leaf of leaves(tree)) {
-    for (const { band, from, to } of bands) {
-      if (leaf.frame.y >= from - INSET_TOLERANCE_PT && leaf.frame.y + leaf.frame.height <= to + INSET_TOLERANCE_PT) out.push({ element: element(leaf), band });
+    for (const { band, size, from, to } of bands) {
+      if (leaf.frame.y >= from - INSET_TOLERANCE_PT && leaf.frame.y + leaf.frame.height <= to + INSET_TOLERANCE_PT) out.push({ element: element(leaf), band, size });
     }
   }
   return out;
