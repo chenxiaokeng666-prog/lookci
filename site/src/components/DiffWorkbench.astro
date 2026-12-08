@@ -29,7 +29,8 @@ const findings: { check: string; note: string; sev: Sev; r: Rect; id: string }[]
     if (!el) throw new Error(`No staged element for finding: ${f.note}`);
     return { check: f.check, note: f.note, sev: (f.severity === "suggest" ? "suggest" : "warn") as Sev, r: pct(f.rect), id: el.id };
   }),
-  { check: verdict[2], note: verdict[3], sev: "suggest", r: [2, 2, 96, hero.h - 3], id: hero.id },
+  // The before gradient covers the top 30% of the screen (79% of the header).
+  { check: verdict[2], note: verdict[3], sev: "suggest", r: [2, 2, 96, 27], id: hero.id },
 ];
 const regions = staged.diff.regions.map(pct);
 
@@ -48,11 +49,7 @@ const spans: Span[] = [...new Set([...B.keys(), ...A.keys()])].flatMap((id): Spa
   const f = fixesOf(id) ?? fixesOf(a?.of);
   if (!a) return [{ cls: `m o ${b!.c}`, style: place(b!), t: b!.t, f }];
   if (!b) return [{ cls: `m n ${a.c}`, style: place(a), t: a.t, f }];
-  if (b.t !== a.t) {
-    // Text on the hero stays light until the hero itself is fixed.
-    const onHero = b.c.includes("m-onhero") ? " m-onhero" : "";
-    return [{ cls: `m o ${b.c}`, style: place(b), t: b.t, f }, { cls: `m n ${a.c}${onHero}`, style: place(a), t: a.t, f }];
-  }
+  if (b.t !== a.t) return [{ cls: `m o ${b.c}`, style: place(b), t: b.t, f }, { cls: `m n ${a.c}`, style: place(a), t: a.t, f }];
   if (b.x !== a.x || b.y !== a.y || b.w !== a.w || b.h !== a.h) {
     // Drawn at its after rect; before, it is translated back by the centre offset (y in cqw: the screen is a fixed aspect).
     const dx = (b.x + b.w / 2) - (a.x + a.w / 2);
@@ -89,9 +86,42 @@ const aim = findings.map((f, i) => {
 });
 const crew = [...new Set([...aim.map((t) => t.a), "pixel"])];
 const ac = (a: string) => `--ac:${agents[a].c};--af:${agents[a].fg};`;
+
+// The after screen's artwork, inline so nothing waits on an image: the header (a dawn sky over layered hills, a sun
+// glow and grain, drawn at the header's 393 x 325 pt), the benefit icons, the selected radio and the streak dots.
+const svg = (box: string, body: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='${box}'>${body}</svg>`)}")`;
+const stars = [[60, 52, 1], [132, 30, 0.8], [196, 60, 1.1], [252, 24, 0.8], [282, 44, 0.7], [378, 108, 0.9], [16, 92, 0.7], [366, 192, 0.8], [36, 204, 0.9], [168, 198, 0.6]];
+const art = svg("0 0 393 325", `
+  <defs>
+    <linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#0a1631'/><stop offset='.5' stop-color='#15335c'/><stop offset='.78' stop-color='#2d5d84'/><stop offset='1' stop-color='#4b7c99'/></linearGradient>
+    <radialGradient id='g' cx='.73' cy='.74' r='.62'><stop offset='0' stop-color='#ffd39c' stop-opacity='.95'/><stop offset='.28' stop-color='#f2a65a' stop-opacity='.42'/><stop offset='1' stop-color='#f2a65a' stop-opacity='0'/></radialGradient>
+    <filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .1 0'/></filter>
+    ${[["h1", 218, "#5f8aa5", "#41708e"], ["h2", 238, "#3b6a91", "#28547a"], ["h3", 260, "#25496f", "#183a60"]].map(([id, y, top, base]) =>
+      `<linearGradient id='${id}' gradientUnits='userSpaceOnUse' x1='0' y1='${y}' x2='0' y2='${Number(y) + 44}'><stop offset='0' stop-color='${top}'/><stop offset='1' stop-color='${base}'/></linearGradient>`).join("")}
+  </defs>
+  <rect width='393' height='325' fill='url(#s)'/><rect width='393' height='325' fill='url(#g)'/>
+  ${stars.map(([x, y, r]) => `<circle cx='${x}' cy='${y}' r='${r}' fill='#fff' opacity='.55'/>`).join("")}
+  <circle cx='287' cy='238' r='58' fill='#ffd8a3' opacity='.16'/><circle cx='287' cy='238' r='27' fill='#ffe4bd'/>
+  <path d='M0 240C60 222 120 216 182 230S304 220 393 232V325H0Z' fill='url(#h1)'/>
+  <path d='M0 258C72 238 146 246 214 258S334 244 393 252V325H0Z' fill='url(#h2)'/>
+  <path d='M0 280C86 260 168 270 248 282S352 274 393 266V325H0Z' fill='url(#h3)'/>
+  <rect width='393' height='325' fill='url(#g)' opacity='.3'/>
+  <path d='M0 302C70 288 150 284 230 294S340 304 393 290V325H0Z' fill='#fff'/>
+  <rect width='393' height='325' filter='url(#n)'/>`);
+const stroke = (d: string) => svg("0 0 24 24", `<g fill='none' stroke='#1f5a8a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`);
+const icons = [
+  stroke("<rect x='3.5' y='5' width='17' height='15.5' rx='3'/><path d='M3.5 10h17M8 3v4M16 3v4M9.2 15.2l2 2 3.8-3.9'/>"),
+  stroke("<path d='M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z'/><path d='M10 21a2.2 2.2 0 0 0 4 0'/>"),
+  stroke("<rect x='2.5' y='5' width='13' height='10' rx='1.8'/><path d='M6.5 19h5M9 15v4'/><rect x='17.5' y='8' width='4.5' height='11' rx='1.2'/>"),
+];
+const check = svg("0 0 12 12", "<path d='M3.2 6.3 5.2 8.2 8.9 4.2' fill='none' stroke='#fff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/>");
+// A 214-day streak: this week's six days done, today still open.
+const dots = svg("0 0 74 10", [...Array(7)].map((_, i) => `<circle cx='${5 + i * 10.67}' cy='5' r='${i < 6 ? 4 : 3.4}' ${i < 6 ? "fill='#f2a65a'" : "fill='none' stroke='#f2a65a' stroke-width='1.2'"}/>`).join(""));
+const artVars = `--art:${art};--i1:${icons[0]};--i2:${icons[1]};--i3:${icons[2]};--check:${check};--dots:${dots};`;
 ---
 
-<div class="wb" data-wb data-mode="review" style="--split: 50%;">
+<div class="wb" data-wb data-mode="review" style={`--split: 50%;${artVars}`}>
   <div class="wb-modes" role="tablist" aria-label="View">
     {modes.map((m, i) => (
       <button type="button" role="tab" class="wb-mode" data-mode={m.key} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} aria-controls="wb-screen">{m.label}</button>
@@ -216,48 +246,76 @@ const ac = (a: string) => `--ac:${agents[a].c};--af:${agents[a].fg};`;
   /* ---- Mock screen: everything absolutely placed, sizes in cqw ---- */
   .ms, .ann { position: absolute; inset: 0; pointer-events: none; }
   .ms { background: #fff; transition: opacity 0.4s ease; }
-  .m { position: absolute; display: block; overflow: hidden; white-space: nowrap; font-size: 3.6cqw; line-height: 1.25; font-family: var(--font-sans); color: #111; }
-  .m-hero { background: #f3f3f6; border-radius: 0 0 6cqw 6cqw; }
-  .m-hero::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%); opacity: 0; transition: opacity 0.7s ease; }
-  .m-time { font-size: 3.3cqw; font-weight: 600; }
-  .m-title { font-size: 7.4cqw; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; white-space: normal; }
+  /* The app: a calm planner. Ink #0f1b2d, lake blue #1f5a8a (selection, button), amber #f2a65a (sun, streak, Pro),
+     slate #5e6b7a (secondary text), hairline #dce3eb. Type is the iOS system face, on a 4 pt grid (1cqw = 3.93 pt). */
+  .m {
+    position: absolute; z-index: 1; display: block; overflow: hidden; white-space: nowrap;
+    font: 400 3.6cqw/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Inter", system-ui, sans-serif;
+    color: #0f1b2d; -webkit-font-smoothing: antialiased;
+  }
+  /* Header: a dawn sky with layered hills and grain (--art). Before: the flagged gradient (::after) over a white
+     cover (::before), ending at 30% of the screen; both fade out with the header's fix. */
+  .m-hero, .m-mcard { z-index: 0; }
+  .m-hero { overflow: visible; background: var(--art) center / 100% 100% no-repeat; } /* visible: the cover's 1px bleed hides the art's anti-aliased edge */
+  .m-hero::before, .m-hero::after { content: ""; position: absolute; opacity: 0; transition: opacity 0.7s ease; }
+  .m-hero::before { inset: -1px; background: #fff; }
+  .m-hero::after { inset: 0 0 21% 0; border-radius: 0 0 6cqw 6cqw; background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%); }
+  .m-time { font-size: 3.6cqw; font-weight: 600; color: #fff; letter-spacing: -0.01em; }
+  .m-title { font-size: 7.6cqw; font-weight: 700; line-height: 1.12; letter-spacing: -0.025em; white-space: normal; text-wrap: balance; color: #fff; }
   .m-one { white-space: nowrap; }
-  .m-onhero { color: #fff; transition: color 0.7s ease; }
-  .m-av { border-radius: 999px; background: #d4d4dc; }
-  .m-name { font-size: 4.4cqw; font-weight: 650; }
-  .m-sub { font-size: 3.5cqw; color: #55555f; }
-  .m-chip { display: grid; place-items: center; isolation: isolate; overflow: visible; border-radius: 999px; font-size: 3.6cqw; font-weight: 550; color: #33333b; }
-  .m-chip::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #fff; box-shadow: inset 0 0 0 0.35cqw #e2e2e8; transition: transform 0.5s var(--spring); }
-  .m-chip-on { color: #fff; }
-  .m-chip-on::before { background: #4f46e5; box-shadow: none; }
-  .m-card { border-radius: 4cqw; background: #f7f7ff; box-shadow: inset 0 0 0 0.5cqw #4f46e5; }
-  .m-card-off { background: #fff; box-shadow: inset 0 0 0 0.35cqw #e2e2e8; }
-  .m-cardt, .m-cardp { font-size: 4.2cqw; font-weight: 650; }
-  .m-cardp { text-align: right; }
-  .m-cardb { white-space: normal; overflow: visible; font-size: 3.5cqw; line-height: 1.32; color: #55555f; }
-  .m-fine { text-align: center; font-size: 3.4cqw; color: #5b5b66; transition: color 0.6s ease; }
-  .m-cta, .m-skip { display: grid; place-items: center; isolation: isolate; font-size: 4cqw; font-weight: 600; }
-  .m-cta { color: #fff; border-radius: 3.4cqw; }
+  .m-mcard {
+    overflow: visible; border-radius: 5cqw; background: #fff var(--dots) right 4cqw center / 19cqw auto no-repeat;
+    box-shadow: 0 0 0 0.25cqw rgba(15, 27, 45, 0.05), 0 3cqw 7cqw -1.5cqw rgba(11, 24, 52, 0.32);
+  }
+  /* A monogram with a Pro ring; before, a grey circle around an emoji */
+  .m-av {
+    display: grid; place-items: center; overflow: visible; border-radius: 999px; font-size: 4.2cqw; font-weight: 650; letter-spacing: 0.02em; color: #fff;
+    background: linear-gradient(150deg, #5fb3a9 0%, #2c7488 100%); box-shadow: 0 0 0 0.6cqw #fff, 0 0 0 1.15cqw #f2a65a;
+  }
+  .m-av0 { background: #c9c9d1; box-shadow: none; font-size: 6.4cqw; }
+  .m-name { font-size: 4.2cqw; font-weight: 600; letter-spacing: -0.01em; }
+  .m-sub { font-size: 3.35cqw; color: #5e6b7a; }
+  .m-bi { border-radius: 2cqw; background: #eaf1f8 center / 64% no-repeat; }
+  .m-bi1 { background-image: var(--i1); }
+  .m-bi2 { background-image: var(--i2); }
+  .m-bi3 { background-image: var(--i3); }
+  .m-bt { display: flex; align-items: center; font-size: 3.9cqw; font-weight: 500; letter-spacing: -0.01em; color: #1b2536; }
+  .m-card { border-radius: 4cqw; background: #f2f7fc; box-shadow: inset 0 0 0 0.55cqw #1f5a8a; }
+  .m-card-off { background: #fff; box-shadow: inset 0 0 0 0.3cqw #dce3eb; }
+  .m-radio { border-radius: 999px; box-shadow: inset 0 0 0 0.45cqw #c4cdd8; }
+  .m-radio-on { background: #1f5a8a var(--check) center / 62% no-repeat; box-shadow: none; }
+  .m-cardt, .m-cardp { font-size: 4.3cqw; font-weight: 600; letter-spacing: -0.015em; }
+  .m-cardp { text-align: right; font-variant-numeric: tabular-nums; }
+  .m-cardb, .m-permo { font-size: 3.4cqw; font-weight: 400; color: #5e6b7a; }
+  .m-wrap { white-space: normal; overflow: visible; line-height: 1.32; }
+  .m-badge { display: grid; place-items: center; border-radius: 999px; background: #fdebd3; color: #8a4510; font-size: 2.9cqw; font-weight: 700; letter-spacing: 0.01em; }
+  .m-fine { text-align: center; font-size: 3.3cqw; color: #5e6b7a; }
+  .m-cta, .m-skip { display: grid; place-items: center; isolation: isolate; font-weight: 600; }
+  .m-cta { color: #fff; border-radius: 4cqw; font-size: 4.3cqw; letter-spacing: -0.01em; }
   .m-cta::before, .m-skip::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; transition: transform 0.5s var(--spring), opacity 0.35s ease; }
-  .m-cta::before { background: #4f46e5; }
-  .m-skip { z-index: 2; color: #4f46e5; border-radius: 999px; overflow: visible; transition: transform 0.5s var(--spring), color 0.7s ease; }
-  .m-skip::before { background: #fff; box-shadow: inset 0 0 0 0.5cqw #4f46e5, 0 1.2cqw 3cqw rgba(17, 17, 40, 0.16); opacity: 0; }
-  .m-home { border-radius: 999px; background: #111; opacity: 0.9; }
+  /* The button: lake blue with a top sheen and a soft tinted shadow, all on ::before so it scales as it moves */
+  .m-cta::before {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 52%), linear-gradient(180deg, #2a6ca2 0%, #184a78 100%);
+    box-shadow: inset 0 0.25cqw 0 rgba(255, 255, 255, 0.22), 0 3cqw 6cqw -2.4cqw rgba(24, 74, 120, 0.7);
+  }
+  .m-skip { z-index: 2; overflow: visible; color: #fff; font-size: 3.6cqw; border-radius: 999px; }
+  .m-skip::before { inset: 1.6cqw 2.4cqw; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 0.25cqw rgba(255, 255, 255, 0.22); }
+  .m-link { display: grid; place-items: center; font-size: 3.05cqw; font-weight: 500; color: #5e6b7a; }
+  .m-dot { color: #a0aab6; }
+  .m-home { border-radius: 999px; background: #0f1b2d; }
 
   /* ---- Fixes: each lands when its finding is fixed ([data-done]); only opacity, transform and colour move ---- */
   .o { transition: opacity 0.26s ease, transform 0.32s var(--fade); }
   .o[data-done] { opacity: 0; transform: translateY(-6px); }
   .n { opacity: 0; transform: translateY(6px); transition: opacity 0.34s ease 0.08s, transform 0.42s var(--fade) 0.08s, color 0.7s ease; }
   .n[data-done] { opacity: 1; transform: none; }
-  .mv { transition: transform 0.5s var(--spring); }
+  .mv { transition: transform 0.5s var(--spring), color 0.6s ease; }
   .mv:not([data-done]) { transform: translate(var(--dx), var(--dy)); }
   .mv:not([data-done])::before { transform: scale(var(--sx), var(--sy)); }
-  .m-ghost:not([data-done])::before { opacity: 1; }
-  .m-grad:not([data-done])::before { opacity: 1; }
+  .m-grad:not([data-done])::before, .m-grad:not([data-done])::after { opacity: 1; }
+  .m-ghost:not([data-done]) { color: #4f46e5; }
+  .m-ghost:not([data-done])::before { inset: 0; background: #fff; box-shadow: inset 0 0 0 0.5cqw #4f46e5, 0 1.2cqw 3cqw rgba(17, 17, 40, 0.16); }
   .m-low:not([data-done]) { color: #d4d4da; }
-  .ms:has(> .m-hero[data-done]) .m-onhero { color: #111; }
-  /* Skip lands on the hero before the hero is fixed: it turns light only as it arrives */
-  .ms:not(:has(> .m-hero[data-done])) .m-skip[data-done] { color: #fff; transition: transform 0.5s var(--spring), color 0.25s ease 0.35s; }
 
   /* Annotations in the style of `screen kind: compare`, in the colour of the agent that selected them: numbered
      circle + outline, and a green check once fixed */
