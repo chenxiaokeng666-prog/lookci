@@ -131,7 +131,7 @@ const isInteractive = (n: A11yNode) => INTERACTIVE_ROLES.has(n.role);
 const hasArea = (f: Frame) => f.width > 0 && f.height > 0;
 const isReadable = (n: A11yNode) => hasArea(n.frame) && Boolean(n.label?.trim() || isInteractive(n));
 /** Leaves with a label or an interactive role: what a person reads or taps. Containers are skipped. */
-function leaves(node: A11yNode, out: A11yNode[] = []): A11yNode[] {
+export function leaves(node: A11yNode, out: A11yNode[] = []): A11yNode[] {
   if (node.children?.length) node.children.forEach((c) => leaves(c, out));
   else if (isReadable(node)) out.push(node);
   return out;
@@ -139,14 +139,17 @@ function leaves(node: A11yNode, out: A11yNode[] = []): A11yNode[] {
 const element = ({ children: _children, ...el }: A11yNode): A11yElement => el;
 
 // shortcut: iOS notch-class bands (47 pt top, 34 pt bottom) because the stripped status bar is not kept in the tree; on Android (px, no dp conversion yet) they are lower bounds. Upgrade when the tree carries insets (D21).
-const TOP_BAND_PT = 47;
-const BOTTOM_BAND_PT = 34;
+export const TOP_BAND_PT = 47;
+export const BOTTOM_BAND_PT = 34;
 const MIN_BANDED_SCREEN_PT = 800; // iPhone SE/8 (≤ 736 pt) have a 20 pt status bar and no home indicator: bands unknown
-const INSET_SHARE = 0.5; // scrolled-under content shows only a sliver; most of the element must sit in the band
+const INSET_TOLERANCE_PT = 1;
 
-export type InsetViolation = { element: A11yElement; band: "top" | "bottom"; inside: number };
+export type InsetViolation = { element: A11yElement; band: "top" | "bottom" };
 
-/** Text or controls sitting mostly in the status-bar band or the home-indicator band of the screen. */
+/**
+ * Text or controls lying entirely inside the status-bar band or the home-indicator band.
+ * shortcut: elements only partly in a band are not reported, because a list scrolled under the bar looks the same; upgrade when the tree marks scroll containers.
+ */
 export function insetViolations(tree: A11yNode): InsetViolation[] {
   const s = tree.frame;
   if (s.width <= 0 || s.height < MIN_BANDED_SCREEN_PT) return [];
@@ -157,8 +160,7 @@ export function insetViolations(tree: A11yNode): InsetViolation[] {
   const out: InsetViolation[] = [];
   for (const leaf of leaves(tree)) {
     for (const { band, from, to } of bands) {
-      const inside = Math.min(leaf.frame.y + leaf.frame.height, to) - Math.max(leaf.frame.y, from);
-      if (inside >= leaf.frame.height * INSET_SHARE) out.push({ element: element(leaf), band, inside: Math.round(inside) });
+      if (leaf.frame.y >= from - INSET_TOLERANCE_PT && leaf.frame.y + leaf.frame.height <= to + INSET_TOLERANCE_PT) out.push({ element: element(leaf), band });
     }
   }
   return out;

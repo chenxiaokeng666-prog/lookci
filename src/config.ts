@@ -26,6 +26,10 @@ const Schema = z.strictObject({
       tolerance: z.number().min(0).max(0.1).default(0),
     })
     .prefault({}),
+  /** D20: `yolo` fixes every finding and re-reviews; `review` walks screen by screen. Read by the swarm skill, not by lookci. */
+  mode: z.enum(["yolo", "review"]).default("yolo"),
+  /** Taste choices the project owns. A name matching a review check (e.g. `emoji-icon`) drops that check's findings; other names are for the swarm. */
+  style: z.strictObject({ allow: z.array(z.string().min(1)).default([]) }).prefault({}),
   /** glob → screen names, for `capture --affected`. */
   affected: z.record(z.string(), z.array(z.string().min(1))).default({}),
 });

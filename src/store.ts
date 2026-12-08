@@ -20,8 +20,8 @@ export type RunMeta = {
 };
 
 export type ScreenKind = "current" | "baseline" | "diff" | "a11y";
-/** Swarm review concerns (skills/lookci-swarm). Verdicts are opaque agent text; lookci only stores them. */
-export const CONCERNS = ["buttons", "a11y", "copy", "layout", "visual"] as const;
+/** Swarm review region concerns (D21, skills/lookci-swarm). Verdicts are opaque agent text; lookci only stores them. */
+export const CONCERNS = ["top", "bottom", "overflow", "pixel", "slop"] as const;
 export type Concern = (typeof CONCERNS)[number];
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;

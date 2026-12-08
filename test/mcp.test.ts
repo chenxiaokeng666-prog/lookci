@@ -14,7 +14,7 @@ import { png } from "./helpers.ts";
 const fp = { platform: "ios" as const, device: "iPhone 16", runtime: "iOS 18.2", xcode: "16.2", macos: "15.2", arch: "arm64" };
 const tree: A11yNode = { role: "other", frame: { x: 0, y: 0, width: 10, height: 10 }, children: [{ role: "button", frame: { x: 0, y: 0, width: 10, height: 10 } }] };
 
-async function connect() {
+async function connect(getConfig: Parameters<typeof createServer>[0]["getConfig"] = async () => undefined) {
   const store = openStore(join(await mkdtemp(join(tmpdir(), "lookci-mcp-")), ".lookci"));
   const runId = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(runId, "home", { png: png(10, 10, [255, 255, 255]), tree, stable: true });
@@ -22,7 +22,7 @@ async function connect() {
   const captured: unknown[] = [];
   const server = createServer({
     store,
-    getConfig: async () => undefined,
+    getConfig,
     capture: async (opts) => {
       captured.push(opts);
       return { runId, screens: [{ key: "home", stable: true }] };
@@ -42,12 +42,12 @@ test("exposes exactly the six tools and never an approve/accept tool", async () 
   assert.deepEqual(names, ["audit", "capture", "diff", "explain_intent", "review", "screen"]);
 });
 
-test("review runs the four checks over the stored run and says when pixel had no baseline", async () => {
+test("review runs every check over the stored run and says when pixel had no baseline", async () => {
   const { call, textOf } = await connect();
   assert.equal(
     textOf(await call("review")),
     [
-      "4 checks, 2 findings",
+      "11 checks, 2 findings",
       "home  error  a11y   0,0 10×10 pt  button has no label",
       "home  warn   a11y   0,0 10×10 pt  button target 10×10 pt, under 44",
       "pixel skipped, no baseline: home",
@@ -85,12 +85,13 @@ test("review keeps readable screen findings when trees and images are damaged, a
   assert.equal(
     (r.content as { text: string }[])[0]!.text,
     [
-      "4 checks, 8 findings",
+      "11 checks, 8 findings",
       ...audit("home"),
       ...audit("layout"),
       ...audit("profile"),
       ...audit("settings"),
       "all checks skipped, unreadable a11y tree: about, broken",
+      "contrast skipped, unreadable current PNG: layout, settings",
       "pixel skipped, unreadable current PNG: layout",
       "pixel skipped, unreadable baseline: profile",
       "pixel skipped, no baseline: settings",
@@ -156,13 +157,13 @@ test("review slices by screens and checks; an unknown screen is an error, not an
 
 test("review caches swarm verdicts by screen content (PNG + tree + baseline + masks) per concern", async () => {
   const { store, runId, call, textOf } = await connect();
-  const saved = textOf(await call("review", { runId, checks: ["copy"], verdicts: [{ screen: "home", concern: "buttons", note: "Save sits\nunder the fold" }] }));
-  assert.match(saved, /^cached  home  buttons  Save sits\\nunder the fold$/m);
+  const saved = textOf(await call("review", { runId, checks: ["copy"], verdicts: [{ screen: "home", concern: "top", note: "Save sits\nunder the fold" }] }));
+  assert.match(saved, /^cached  home  top  Save sits\\nunder the fold$/m);
   // Same content in a new run: the verdict is reused.
   const same = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(same, "home", { png: png(10, 10, [255, 255, 255]), tree, stable: true });
   await store.finishRun(same);
-  assert.match(textOf(await call("review", { checks: ["copy"] })), /^cached  home  buttons  /m);
+  assert.match(textOf(await call("review", { checks: ["copy"] })), /^cached  home  top  /m);
   // Any change to the PNG, the tree or the baseline is a miss.
   await store.accept(same);
   assert.doesNotMatch(textOf(await call("review", { checks: ["copy"] })), /cached/);
@@ -171,16 +172,32 @@ test("review caches swarm verdicts by screen content (PNG + tree + baseline + ma
   await store.finishRun(moved);
   assert.doesNotMatch(textOf(await call("review", { checks: ["copy"] })), /cached/);
   assert.equal((await call("review", { runId, verdicts: [{ screen: "home", concern: "vibes", note: "x" }] })).isError, true);
-  assert.equal((await call("review", { runId, verdicts: [{ screen: "../x", concern: "copy", note: "x" }] })).isError, true);
+  assert.equal((await call("review", { runId, verdicts: [{ screen: "../x", concern: "slop", note: "x" }] })).isError, true);
   // Changing the masks changes the diff the verdict judged: a miss.
-  await store.writeVerdict(moved, "home", "visual", "fine", ["clock"]);
-  assert.equal((await store.readVerdicts(moved, "home", ["clock"])).visual, "fine");
-  assert.equal((await store.readVerdicts(moved, "home", [])).visual, undefined);
+  await store.writeVerdict(moved, "home", "pixel", "fine", ["clock"]);
+  assert.equal((await store.readVerdicts(moved, "home", ["clock"])).pixel, "fine");
+  assert.equal((await store.readVerdicts(moved, "home", [])).pixel, undefined);
   // Verdicts pin the run they judged: without runId a newer run could take them.
-  const unpinned = await call("review", { verdicts: [{ screen: "home", concern: "copy", note: "x" }] });
+  const unpinned = await call("review", { verdicts: [{ screen: "home", concern: "slop", note: "x" }] });
   assert.equal(unpinned.isError, true);
   assert.match(textOf(unpinned), /runId/);
   // An empty slice is an error, never "every screen" or "every check".
   assert.equal((await call("review", { screens: [] })).isError, true);
   assert.equal((await call("review", { checks: [] })).isError, true);
+});
+
+test("review reads style.allow from the config: an allowed check's findings are dropped, the rest stay", async () => {
+  const config = { style: { allow: ["emoji-icon"] }, determinism: { masks: [] } } as unknown as Awaited<ReturnType<Parameters<typeof createServer>[0]["getConfig"]>>;
+  const { store, call, textOf } = await connect(async () => config);
+  const emoji: A11yNode = { role: "other", frame: { x: 0, y: 0, width: 390, height: 844 }, children: [
+    { role: "text", label: "🔥", frame: { x: 20, y: 100, width: 44, height: 44 } },
+    { role: "text", label: "Lorem ipsum", frame: { x: 20, y: 200, width: 100, height: 20 } },
+  ] };
+  const runId = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(runId, "slop", { png: png(390, 844, [255, 255, 255]), tree: emoji, stable: true });
+  await store.finishRun(runId);
+  const out = textOf(await call("review", { runId, screens: ["slop"] }));
+  assert.match(out, /placeholder-copy/);
+  assert.doesNotMatch(out, /emoji-icon/);
+  assert.match(textOf(await call("review", { runId, screens: ["slop"], checks: ["emoji-icon", "vague-error"] })), /^2 checks, 0 findings/);
 });

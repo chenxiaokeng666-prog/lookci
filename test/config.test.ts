@@ -14,6 +14,18 @@ test("minimal config gets deterministic defaults", () => {
   assert.equal(c.app.ios, "build/App.app");
   assert.deepEqual(c.determinism, { locale: "en_US", appearance: ["light"], reduceMotion: true, masks: [], tolerance: 0 });
   assert.deepEqual(c.affected, {});
+  assert.equal(c.mode, "yolo", "D20: YOLO is the default");
+  assert.deepEqual(c.style, { allow: [] });
+});
+
+test("mode and style.allow are validated: review mode, named allowances, nothing else", () => {
+  const c = parseConfig(minimal + "mode: review\nstyle: { allow: [emoji-icon, gradient] }\n");
+  assert.equal(c.mode, "review");
+  assert.deepEqual(c.style.allow, ["emoji-icon", "gradient"]);
+  assert.throws(() => parseConfig(minimal + "mode: auto\n"), /mode/);
+  assert.throws(() => parseConfig(minimal + "style: { allow: [''] }\n"), /style\.allow/);
+  assert.throws(() => parseConfig(minimal + "style: { allow: emoji-icon }\n"), /style\.allow/);
+  assert.throws(() => parseConfig(minimal + "style: { fixSuggestions: true }\n"), /fixSuggestions/); // unknown keys are typos, not silently ignored
 });
 
 test("appearance accepts a single value or a list", () => {

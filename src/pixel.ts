@@ -83,6 +83,8 @@ export type PixelOptions = {
   /** Encode the diff image. Defaults to true for existing diff callers. */
   image?: boolean;
   regions?: boolean;
+  /** The current image, already decoded by the caller (it is copied, never painted on). */
+  currentImage?: PNG;
 };
 
 export class PixelImageError extends Error {
@@ -100,6 +102,12 @@ function decode(png: Buffer, image: PixelImageError["image"]): PNG {
   } catch (error) {
     throw new PixelImageError(image, error);
   }
+}
+
+function copy(img: PNG): PNG {
+  const out = new PNG({ width: img.width, height: img.height });
+  img.data.copy(out.data);
+  return out;
 }
 
 function paint(img: PNG, r: Frame): void {
@@ -120,7 +128,7 @@ function paint(img: PNG, r: Frame): void {
 
 export function diffPixels(a: Buffer, b: Buffer, opts: PixelOptions = {}): PixelDiff {
   const ia = decode(a, "baseline");
-  const ib = decode(b, "current");
+  const ib = opts.currentImage ? copy(opts.currentImage) : decode(b, "current");
   if (ia.width !== ib.width || ia.height !== ib.height) {
     return {
       changedPixels: Math.max(ia.width * ia.height, ib.width * ib.height),

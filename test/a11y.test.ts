@@ -83,16 +83,17 @@ const el = (role: string, label: string | undefined, x: number, y: number, width
   role, ...(label !== undefined && { label }), frame: { x, y, width, height }, ...(children && { children }),
 });
 
-test("insets: a leaf mostly inside the top 47 pt or bottom 34 pt is flagged; a header bar with children, rest-state content and small screens are not", () => {
+test("insets: a leaf entirely inside the top 47 pt or bottom 34 pt is flagged; partly inside, a header bar with children and small screens are not", () => {
   const tree = screen([
     el("text", "Clock", 150, 10, 90, 20), // inside the status bar
     el("button", "Home", 20, 820, 100, 20), // inside the home-indicator band
     el("text", "Title", 20, 60, 200, 30), // below the status bar
-    el("button", "Back", 8, 44, 44, 44), // 3 of 44 pt inside: under the 50% line
+    el("button", "Back", 8, 44, 44, 44), // 3 of 44 pt inside: a list scrolled under the bar looks the same
+    el("text", "Row", 20, 800, 100, 30), // 20 of 30 pt inside the bottom band
     el("other", "Header", 0, 0, 390, 90, [el("text", "Inbox", 20, 55, 100, 24)]), // the bar's background runs under the status bar
     el("text", "Scrolled out", 20, -80, 100, 20),
   ]);
-  assert.deepEqual(insetViolations(tree).map((v) => [v.element.label, v.band, v.inside]), [["Clock", "top", 20], ["Home", "bottom", 20]]);
+  assert.deepEqual(insetViolations(tree).map((v) => [v.element.label, v.band]), [["Clock", "top"], ["Home", "bottom"]]);
   assert.deepEqual(insetViolations({ ...tree, frame: f(0, 0, 375, 667) }), [], "no notch or home indicator below 800 pt tall: bands unknown");
   assert.deepEqual(insetViolations({ ...tree, frame: f(0, 0, 0, 0) }), [], "unknown screen size");
 });

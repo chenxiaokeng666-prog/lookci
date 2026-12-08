@@ -18,7 +18,8 @@ const USAGE = `Usage: lookci <command> [options]
   capture [--screens a,b] [--affected <git-ref>]
                                      run flows on the simulator, store screens
   diff [--run <id>] [--json]         compare with baselines (exit 1 on any change)
-  review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel]
+  review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,
+                                emoji-icon,placeholder-copy,vague-error]
                                      print findings, write a local HTML review page
   audit [--run <id>] [--json]        accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
@@ -125,7 +126,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const config = await optionalConfig();
       const screens = list(values.screens);
       const checks = list(values.check);
-      const r = await reviewRun(store, { runId: values.run, masks: config?.determinism.masks, screens, checks: checks as Check[] | undefined });
+      const r = await reviewRun(store, { runId: values.run, masks: config?.determinism.masks, allow: config?.style.allow, screens, checks: checks as Check[] | undefined });
       console.log(formatReview(r.findings, r.skipped, r.partial, r));
       console.log(`Wrote ${await review(store, config, r.runId, screens)}`);
       return 0;
