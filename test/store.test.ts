@@ -105,7 +105,18 @@ test("an unfinished or unreadable newest run is never silently skipped for an ol
   await assert.rejects(compareRun(store, {}), /latest capture .* did not finish/);
   assert.equal((await store.readRun(done)).runId, done);
   await writeFile(join(store.root, "runs", crashed, "run.json"), "{not json");
-  await assert.rejects(store.readRun(), new RegExp(`latest run \\(${crashed}\\) has an unreadable run.json`));
+  await assert.rejects(store.readRun(), new RegExp(`latest run \\(${crashed}\\) has a corrupt run.json`));
+  // A capture that has made its folder but not yet written run.json is still running, not corrupt.
+  await mkdir(join(store.root, "runs", "2999-01-01T00-00-00-000Z"));
+  await assert.rejects(store.readRun(), /latest capture \(2999-01-01T00-00-00-000Z\) did not finish/);
+});
+
+test("folders in runs/ that aren't run ids never become the default run", async () => {
+  const store = await freshStore();
+  const done = await run(store, { home: plain() });
+  await mkdir(join(store.root, "runs", "backup"));
+  await mkdir(join(store.root, "runs", "old-runs"));
+  assert.equal((await store.readRun()).runId, done);
 });
 
 test("accepting a full run drops baselines for screens that no longer exist; a named key can drop one", async () => {
