@@ -6,13 +6,15 @@ import { arch } from "node:os";
 import { join, resolve } from "node:path";
 import { affectedScreens, type Config } from "./config.ts";
 import { splitFlow, type Segment } from "./flow.ts";
-import { determinismCommands, pickDevice, type SimList } from "./ios.ts";
+import { determinismCommands, pickDevice, runtimeName, type SimList } from "./ios.ts";
 import { openMaestroSession, type OpenMaestro } from "./maestro.ts";
 import { fromMaestroHierarchy } from "./maestro-hierarchy.ts";
 import type { CaptureRequest, CaptureSummary } from "./mcp.ts";
 import { samePixels } from "./pixel.ts";
 import { settle } from "./settle.ts";
 import { maskRects, pngWidth, type Store } from "./store.ts";
+
+const MAESTRO_DRIVER = "dev.mobile.maestro-driver-iosUITests.xctrunner";
 
 export type Exec = (cmd: string, args: string[]) => Promise<string>;
 
@@ -64,8 +66,25 @@ export async function capture(
   const unknown = [...(wanted ?? [])].filter((s) => !all.includes(s));
   if (unknown.length) throw new Error(`Unknown screen(s): ${unknown.join(", ")}. Flows define: ${[...all].sort().join(", ")}`);
 
-  const device = pickDevice(JSON.parse(await exec("xcrun", ["simctl", "list", "devices", "available", "-j"])) as SimList, config.device.ios);
+  const sims = JSON.parse(await exec("xcrun", ["simctl", "list", "devices", "available", "-j"])) as SimList;
+  const device = pickDevice(sims, config.device.ios);
   const { udid } = device;
+  // Maestro's iOS driver listens on fixed port 22087: one left on another booted simulator answers
+  // taps and hierarchy reads for that device while screenshots come from ours.
+  const others = Object.entries(sims.devices)
+    .filter(([runtime]) => runtimeName(runtime))
+    .flatMap(([, ds]) => ds)
+    .filter((d) => d.state === "Booted" && d.udid !== udid);
+  for (const other of others) {
+    // shortcut: a simulator we can't inspect is skipped, not fatal; it may still hold the port.
+    const jobs = await exec("xcrun", ["simctl", "spawn", other.udid, "launchctl", "list"]).catch(() => "");
+    // launchctl list: "PID\tStatus\tLabel"; PID is "-" for a job that isn't running.
+    if (jobs.split("\n").some((l) => /^\d+\t/.test(l) && l.includes(MAESTRO_DRIVER)))
+      throw new Error(
+        `Maestro's driver is running on another booted simulator "${other.name}" (${other.udid}) and holds port 22087, so taps would reach that device instead of "${device.name}". ` +
+          `Stop it with \`xcrun simctl terminate ${other.udid} ${MAESTRO_DRIVER}\` (or shut that simulator down), then capture again.`,
+      );
+  }
   if (!device.booted) {
     await exec("xcrun", ["simctl", "boot", udid]);
     await exec("xcrun", ["simctl", "bootstatus", udid, "-b"]);

@@ -97,10 +97,25 @@ test("screens named like Object.prototype members are plain screens", async () =
   await assert.rejects(store.writeIntent(undefined, "toString", "x"), /no screen/);
 });
 
-test("an unfinished run is never the default run", async () => {
+test("an unfinished or unreadable newest run is never silently skipped for an older one", async () => {
   const store = await freshStore();
   const done = await run(store, { home: plain() });
-  await store.createRun({ fingerprint: fp, partial: false }); // crashed capture
+  const crashed = await store.createRun({ fingerprint: fp, partial: false }); // crashed capture
+  await assert.rejects(store.readRun(), /latest capture .* did not finish/);
+  await assert.rejects(compareRun(store, {}), /latest capture .* did not finish/);
+  assert.equal((await store.readRun(done)).runId, done);
+  await writeFile(join(store.root, "runs", crashed, "run.json"), "{not json");
+  await assert.rejects(store.readRun(), new RegExp(`latest run \\(${crashed}\\) has a corrupt run.json`));
+  // A capture that has made its folder but not yet written run.json is still running, not corrupt.
+  await mkdir(join(store.root, "runs", "2999-01-01T00-00-00-000Z"));
+  await assert.rejects(store.readRun(), /latest capture \(2999-01-01T00-00-00-000Z\) did not finish/);
+});
+
+test("folders in runs/ that aren't run ids never become the default run", async () => {
+  const store = await freshStore();
+  const done = await run(store, { home: plain() });
+  await mkdir(join(store.root, "runs", "backup"));
+  await mkdir(join(store.root, "runs", "old-runs"));
   assert.equal((await store.readRun()).runId, done);
 });
 
@@ -138,7 +153,7 @@ test("an unfinished run can't be accepted, so it never deletes baselines", async
   const crashed = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(crashed, "a", { ...plain(), stable: true });
   await assert.rejects(store.accept(crashed), /did not finish/);
-  assert.deepEqual(await store.baselineKeys((await store.readRun()).fingerprintId), ["a", "b"]);
+  assert.deepEqual(await store.baselineKeys((await store.readRun(crashed)).fingerprintId), ["a", "b"]);
 });
 
 test("stray files in the baseline folder are ignored; an empty key list is an error", async () => {

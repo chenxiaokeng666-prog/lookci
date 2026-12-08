@@ -14,7 +14,7 @@
 
 | Path | Holds |
 |---|---|
-| `.lookci/runs/<runId>/` | `run.json` (fingerprint, screens, createdAt, `partial`, `complete`), `<screen>.png`, `<screen>.a11y.json`, `diffs/<screen>.png`, `intent.json`. A run with `complete: false` (capture crashed) is never the default run. |
+| `.lookci/runs/<runId>/` | `run.json` (fingerprint, screens, createdAt, `partial`, `complete`), `<screen>.png`, `<screen>.a11y.json`, `diffs/<screen>.png`, `intent.json`. The default run is the newest run, and it must have finished: when it has `complete: false` (capture crashed or still running) or an unreadable `run.json`, commands without a run id fail instead of falling back to an older run. |
 | `.lookci/baselines/<fingerprintId>/` | accepted `<screen>.png` + `.a11y.json` |
 
 - Baseline = whatever is in `baselines/<current fingerprintId>/`. Accepting a full run also removes baselines of screens the flows no longer define.
@@ -100,7 +100,7 @@ Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__loo
 | Tool | Input | Output | Ships |
 |---|---|---|---|
 | `capture` | `{ screens?: string[], affectedSince?: string }` | run id + per-screen settle status | M1 |
-| `diff` | `{ runId?: string }` (default: latest run) | §3.3 text | M1 |
+| `diff` | `{ runId?: string }` (default: latest run, which must have finished) | §3.3 text | M1 |
 | `screen` | `{ screen: string, kind: "current" \| "baseline" \| "diff" \| "a11y", runId? }` | PNG image content, or tree JSON | M1 |
 | `audit` | `{ runId? }` | §3.4 findings as text | M1 |
 | `review` | `{ runId? }` | 4 checks (a11y, copy, layout, pixel): one line per finding with rect in pt (docs/06-ux-cases.md, D17) | M1 |

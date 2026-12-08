@@ -1,5 +1,5 @@
 // Local `.lookci/` store (docs/05-spec.md §1.2) and run-vs-baseline compare.
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { auditA11y, diffA11y, type A11yNode, type Frame } from "./a11y.ts";
 import { fingerprintId, type Fingerprint } from "./fingerprint.ts";
@@ -22,6 +22,8 @@ export type ScreenKind = "current" | "baseline" | "diff" | "a11y";
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 const SAFE_RUN = /^[A-Za-z0-9-]+$/;
+/** The id format createRun makes (an ISO time with ":" and "." as "-"), so it sorts by time. */
+const RUN_ID = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
 
 function check(kind: "screen" | "run", value: string): string {
   if (typeof value !== "string" || !(kind === "screen" ? SAFE_KEY : SAFE_RUN).test(value)) throw new Error(`Invalid ${kind} name ${JSON.stringify(value)}`);
@@ -30,19 +32,34 @@ function check(kind: "screen" | "run", value: string): string {
 
 const exists = (p: string) => readFile(p).then(() => true, () => false);
 const readJson = async <T>(p: string): Promise<T> => JSON.parse(await readFile(p, "utf8")) as T;
+/** Write run.json via rename, so a reader never sees it half-written. */
+const writeMeta = async (dir: string, meta: RunMeta) => {
+  await writeFile(join(dir, "run.json.tmp"), JSON.stringify(meta, null, 2));
+  await rename(join(dir, "run.json.tmp"), join(dir, "run.json"));
+};
 const listDir = (p: string) => readdir(p).catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? [] : Promise.reject(e)));
 
 export function openStore(root = ".lookci") {
   const runDir = (runId: string) => join(root, "runs", check("run", runId));
   const baseDir = (fpId: string) => join(root, "baselines", check("run", fpId));
 
+  /** The newest run, which must have finished: a gate never passes on an older run after a failed capture. */
   async function latestRunId(): Promise<string> {
-    const ids = (await listDir(join(root, "runs"))).filter((d) => SAFE_RUN.test(d)).sort().reverse();
-    for (const id of ids) {
-      const meta = await readJson<RunMeta>(join(runDir(id), "run.json")).catch(() => undefined);
-      if (meta && meta.complete !== false) return id;
+    const id = (await listDir(join(root, "runs"))).filter((d) => RUN_ID.test(d)).sort().at(-1);
+    if (id === undefined) throw new Error("No finished runs yet. Run `lookci capture` first.");
+    const text = await readFile(join(runDir(id), "run.json"), "utf8").catch((e: NodeJS.ErrnoException) =>
+      e.code === "ENOENT" ? undefined : Promise.reject(e),
+    );
+    // No run.json yet: createRun made the folder and is about to write it.
+    let meta: RunMeta | undefined;
+    try {
+      meta = text === undefined ? undefined : (JSON.parse(text) as RunMeta);
+    } catch {
+      throw new Error(`The latest run (${id}) has a corrupt run.json. Capture again, or pass --run <id> to use an older run.`);
     }
-    throw new Error("No finished runs yet. Run `lookci capture` first.");
+    if (meta === undefined || meta.complete === false)
+      throw new Error(`The latest capture (${id}) did not finish: it failed or is still running. Capture again, or pass --run <id> to use an older run.`);
+    return id;
   }
 
   async function readRun(runId?: string): Promise<RunMeta> {
@@ -86,7 +103,7 @@ export function openStore(root = ".lookci") {
           runId, createdAt: new Date().toISOString(), fingerprint: opts.fingerprint,
           fingerprintId: fingerprintId(opts.fingerprint), partial: opts.partial, complete: false, screens: {},
         };
-        await writeFile(join(runDir(runId), "run.json"), JSON.stringify(meta, null, 2));
+        await writeMeta(runDir(runId), meta);
         return runId;
       }
     },
@@ -94,7 +111,7 @@ export function openStore(root = ".lookci") {
     async finishRun(runId: string): Promise<void> {
       const meta = await readRun(runId);
       meta.complete = true;
-      await writeFile(join(runDir(runId), "run.json"), JSON.stringify(meta, null, 2));
+      await writeMeta(runDir(runId), meta);
     },
 
     async writeScreen(runId: string, key: string, s: { png: Buffer; tree: A11yNode; stable: boolean }): Promise<void> {
@@ -103,7 +120,7 @@ export function openStore(root = ".lookci") {
       await writeFile(join(runDir(runId), `${key}.png`), s.png);
       await writeFile(join(runDir(runId), `${key}.a11y.json`), JSON.stringify(s.tree, null, 2));
       meta.screens[key] = { stable: s.stable };
-      await writeFile(join(runDir(runId), "run.json"), JSON.stringify(meta, null, 2));
+      await writeMeta(runDir(runId), meta);
     },
 
     async readScreen(runId: string | undefined, key: string, kind: ScreenKind): Promise<Buffer> {
