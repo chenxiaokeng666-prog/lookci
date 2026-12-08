@@ -1,8 +1,32 @@
+<div align="center">
+
 # lookci
 
-**Deterministic visual review for real mobile app screens. Runs on your Mac, any stack. Your coding agent checks every screen before you do.**
+**Visual regression and accessibility testing for real iOS app screens, built for coding agents.**
+
+Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude Code, Codex and any MCP client check every screen before you do.
+
+[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents)
+[![Platform: iOS Simulator](https://img.shields.io/badge/platform-iOS%20Simulator-lightgrey.svg)](#how-it-stays-deterministic)
+[![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
+
+[Website](https://ychetra.github.io/lookci/) · [Docs](https://ychetra.github.io/lookci/docs/) · [MCP setup](https://ychetra.github.io/lookci/docs/mcp/) · [Discussions](https://github.com/ychetra/lookci/discussions)
+
+<img src="site/public/og.png" alt="lookci: baseline screen next to the changed screen, with the changed stats highlighted in red" width="760">
+
+</div>
 
 > **Status: pre-alpha.** The diff engine, store, CLI, MCP server, and real-simulator capture (Spike S1, [`docs/04`](docs/04-spike-s1-a11y-capture.md)) are built and verified end-to-end on iOS 26.3 + Maestro 2.13.0. Not on npm yet; install from GitHub with `npm i -g github:ychetra/lookci`.
+
+## Why lookci
+
+- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator and Maestro can drive it, lookci can diff it. No test code in your app.
+- **Says *what* changed, not just "pixels differ".** The accessibility tree diff reports renamed buttons, removed text and shifted elements.
+- **Low-flake by design.** Pinned status bar, locale, appearance and Reduce Motion, settle detection, masks, and baselines kept per device fingerprint.
+- **Agent-native.** An MCP server and a ready-made skill let coding agents capture, diff and explain UI changes. Only humans accept baselines.
+- **Local and free.** Runs on your Mac. No account, no upload, Apache-2.0.
 
 ## What it does
 
@@ -98,7 +122,11 @@ npm test && npm run typecheck && npm run build
 
 Read [`AGENTS.md`](AGENTS.md) first; decisions are in [`docs/02-decision-log.md`](docs/02-decision-log.md).
 
-Issues and pull requests are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+## Contributing
+
+Issues and pull requests are welcome. Start with a [good first issue](https://github.com/ychetra/lookci/labels/good%20first%20issue), ask questions in [Discussions](https://github.com/ychetra/lookci/discussions), and read [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+If lookci saves you a broken screen, a ⭐ helps other mobile developers find it.
 
 ## License
 
