@@ -166,6 +166,7 @@
     background-size: 16px 16px;
   }
   .well-stage { background-color: var(--well); border: 1px solid var(--border); }
+  .shot { display: block; width: 100%; height: auto; border-radius: 0.75rem; box-shadow: 0 0 0 1px var(--border-strong); }
   .code-frame {
     color-scheme: dark;
     background-color: var(--code-bg);

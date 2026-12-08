@@ -5,6 +5,7 @@ import AgentSetup from "../components/AgentSetup.astro";
 import BrandMark, { type BrandName } from "../components/BrandMark.astro";
 import CodeBlock from "../components/docs/CodeBlock.astro";
 import { CANONICAL, DESIGN_PARTNER_ISSUE, INSTALL, SETUP_PROMPT } from "../lib/setup";
+import staged from "../lib/staged-review.json";
 import { withBase } from "../lib/url";
 
 // Real facts: S1 spike (docs/02-decision-log.md D15) and the 11 review checks (docs/05-spec.md §3.5).
@@ -35,40 +36,20 @@ const tools = [
   { key: "explain", name: "explain_intent", does: "leave a note for the reviewer" },
 ];
 
-// Demo output: the format comes from src/report.ts (formatDiff) and src/review.ts (formatReview);
-// the values describe the seeded change in the hero (a real Journaly capture, a made-up PR).
-const w = 13;
-const row = (name: string, rest: string) => `${name.padEnd(w)}${rest}`;
-const diffLines: [string, string][] = [
-  ["$ lookci diff", "cmd"],
-  [row("performance", "CHANGED  pixels 4.31%  (2 semantic)"), "red"],
-  ['  + text "FTMO 100k"', "grn"],
-  ['  ~ button "Calendar" resized 44×44 → 36×36', "amb"],
-  ["  ↕ 6 elements shifted (0, +10)", "mut"],
-  [row("ask", "unchanged"), "grn"],
-  [row("trade", "unchanged"), "grn"],
-  ["", ""],
-  ["3 screens: 1 changed, 2 unchanged", "mut"],
+// The text and images below are produced by lookci's own code (formatReview, formatDiff, annotate/compare) from the
+// staged screen in the hero. Regenerate with `node site/scripts/staged-review.ts`.
+const lineKind = (l: string) =>
+  l.startsWith("$") ? "cmd"
+  : /^\S+\s+warn\s/.test(l) || /\bCHANGED\b/.test(l) || l.startsWith("  ~") ? "amb"
+  : /^\d+ checks?, 0 findings/.test(l) ? "grn"
+  : "mut";
+const outputLines = [
+  "$ lookci review", ...staged.review.text.split("\n"), "",
+  "$ lookci review", ...staged.reviewAfter.text.split("\n"), "",
+  "$ lookci diff", ...staged.diff.text.split("\n"),
 ];
-const findings: [string, string, string, string, string][] = [
-  ["performance", "warn", "copy", "150,147 88×29 pt", 'text "FTMO 100k" appears twice, stacked'],
-  ["performance", "warn", "a11y", "322,468 36×36 pt", 'button "Calendar" target 36×36 pt, under 44'],
-  ["performance", "warn", "layout", "16,811 86×24 pt", 'text "P&L calendar" left edge 5 pt off its siblings at x 21'],
-  ["performance", "info", "pixel", "13,561 366×240 pt", 'changed vs baseline at text "Win rate"'],
-];
-const reviewLines: [string, string][] = [
-  ["$ lookci review", "cmd"],
-  ["11 checks, 4 findings", "mut"],
-  ...findings.map(([s, sev, c, r, n]): [string, string] => [`${s}  ${sev.padEnd(5)}  ${c.padEnd(6)}  ${r}  ${n}`, sev === "warn" ? "amb" : "mut"]),
-];
-const outputCopy = [...diffLines, ["", ""], ...reviewLines].map(([t]) => t).join("\n");
-const outputRows = [...diffLines, ["", ""] as [string, string], ...reviewLines];
-
-const shots = [
-  { label: "baseline", light: "performance-light.webp", dark: "performance-dark.webp" },
-  { label: "PR · demo", light: "performance-light-pr.webp", dark: "performance-dark-pr.webp" },
-  { label: "diff", light: "performance-light-diff.png", dark: "performance-dark-diff.png" },
-];
+const outputRows = outputLines.map((l): [string, string] => [l, l ? lineKind(l) : ""]);
+const outputCopy = outputLines.join("\n");
 
 const hosted = [
   { name: "Hosted Free", price: "$0", unit: "/mo", facts: ["1 app, public repos", "14-day history", "PR comment with compare images"] },
@@ -106,7 +87,7 @@ const stacks: { label: string; icon?: BrandName }[] = [
           <button type="button" data-copy={INSTALL} class="hero-copy-btn" aria-label="Copy install command"><span data-copy-label>Copy</span></button>
         </div>
       </div>
-      <div class="hero-demo">
+      <div class="hero-visual">
         <DiffWorkbench />
       </div>
     </div>
@@ -139,27 +120,23 @@ const stacks: { label: string; icon?: BrandName }[] = [
       </div>
 
       <div class="mt-10 grid gap-6">
-        <CodeBlock title="demo output · seeded change on a Journaly capture" copy={outputCopy}>
+        <CodeBlock title="What a lookci review looks like" copy={outputCopy}>
           {outputRows.map(([t, k]) => <span class={"o-" + k}>{t + "\n"}</span>)}
         </CodeBlock>
 
         <figure class="m-0 well-stage rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-5 md:flex-row md:gap-10">
           <div class="flex items-start justify-center gap-3 sm:gap-5">
-            {shots.map((s) => (
-              <div class="flex flex-col items-center gap-2 w-[92px] sm:w-[124px] shrink-0">
-                <div class="phone phone-sm w-full">
-                  <div class="phone-screen">
-                    <img class="only-light" src={withBase(`/screens/${s.light}`)} width="460" height="1000" alt={`${s.label}: Journaly performance screen`} loading="lazy" decoding="async" />
-                    <img class="only-dark" src={withBase(`/screens/${s.dark}`)} width="460" height="1000" alt="" loading="lazy" decoding="async" />
-                  </div>
-                </div>
-                <span class="font-mono text-[11px]" style="color: var(--fg-muted);">{s.label}</span>
-              </div>
-            ))}
+            <div class="flex flex-col items-center gap-2 w-[200px] sm:w-[330px] shrink-0">
+              <img class="shot" src={withBase("/screens/staged-compare.png")} width="1620" height="1709" alt="The screen before, with numbered boxes on nine findings, and after the fixes, with a green check on each" loading="lazy" decoding="async" />
+              <span class="font-mono text-[11px]" style="color: var(--fg-muted);">compare</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 w-[96px] sm:w-[156px] shrink-0">
+              <img class="shot" src={withBase("/screens/staged-diff.png")} width="786" height="1709" alt="Pixel diff of the two screens, changed pixels in red" loading="lazy" decoding="async" />
+              <span class="font-mono text-[11px]" style="color: var(--fg-muted);">diff</span>
+            </div>
           </div>
           <figcaption class="text-[14px] max-w-sm" style="color: var(--fg-muted);">
-            <b style="color: var(--fg);">Before → after, then the diff.</b> Ask for <code class="ic">screen</code> with kind <code class="ic">compare</code> or <code class="ic">annotated</code> to get numbered circles on the issues and green checks on the fixes.
-            <span class="block mt-2 text-[12.5px]" style="color: var(--fg-subtle);">demo: a seeded change on a real capture. Annotated images from full runs replace these as they land.</span>
+            <b style="color: var(--fg);">Before, after, and the pixel diff.</b> Ask <code class="ic">screen</code> for kind <code class="ic">compare</code>, <code class="ic">annotated</code> or <code class="ic">diff</code> to get numbered boxes on the issues and green checks on the fixes.
           </figcaption>
         </figure>
       </div>
@@ -176,14 +153,14 @@ const stacks: { label: string; icon?: BrandName }[] = [
 
       <div class="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
         <div class="code-frame rounded-2xl overflow-hidden">
-          <div class="h-10 px-4 flex items-center text-[11.5px] font-mono border-b" style="border-color: var(--code-border); color: var(--code-muted);">.maestro/journal.yaml</div>
+          <div class="h-10 px-4 flex items-center text-[11.5px] font-mono border-b" style="border-color: var(--code-border); color: var(--code-muted);">.maestro/flow.yaml</div>
           <pre class="m-0 p-5 text-[13px] leading-[1.9] overflow-x-auto"><code><span class="c-mute">- launchApp</span>
-<span class="c-mute">- tapOn: "Performance"</span>
-- takeScreenshot: <span class="c-red">performance</span>
-<span class="c-mute">- tapOn: "Ask"</span>
-- takeScreenshot: <span class="c-green">ask</span>
-<span class="c-mute">- tapOn: "Trade"</span>
-- takeScreenshot: <span class="c-green">trade</span></code></pre>
+<span class="c-mute">- tapOn: "Plans"</span>
+- takeScreenshot: <span class="c-red">plans</span>
+<span class="c-mute">- tapOn: "Settings"</span>
+- takeScreenshot: <span class="c-green">settings</span>
+<span class="c-mute">- tapOn: "Profile"</span>
+- takeScreenshot: <span class="c-green">profile</span></code></pre>
         </div>
         <div class="flex flex-col gap-3">
           <p class="eyebrow m-0">Pinned before every capture</p>
@@ -306,7 +283,8 @@ const stacks: { label: string; icon?: BrandName }[] = [
             <input id="waitlist-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />
             <button type="submit" class="btn-tactile min-h-11 px-4 text-[13.5px]">Request access</button>
           </div>
-          <p id="waitlist-status" class="mt-3 min-h-5 text-center text-[13px]" role="status" aria-live="polite" style="color: var(--fg-subtle);"></p>
+          <p class="mt-3 mb-0 text-center text-[12.5px]" style="color: var(--fg-subtle);">We only use your email to contact you about lookci.</p>
+          <p id="waitlist-status" class="mt-2 min-h-5 text-center text-[13px]" role="status" aria-live="polite" style="color: var(--fg-subtle);"></p>
           <p id="waitlist-fallback" class="text-center" hidden>
             <a href={DESIGN_PARTNER_ISSUE} target="_blank" rel="noreferrer" class="btn-outline min-h-11 px-4 text-[13.5px]">Email us via GitHub issues</a>
           </p>
@@ -335,10 +313,10 @@ const stacks: { label: string; icon?: BrandName }[] = [
   .o-mut { color: var(--code-muted); }
   #output :global(pre) { white-space: pre; overflow-x: auto; overflow-wrap: normal; font-size: 12px; }
 
-  /* Hero: copy left, demo right on desktop; stacked below. Keeps the phone and findings above the fold. */
+  /* Hero: copy left, visual right on desktop; stacked below. Keeps the phone and findings above the fold. */
   .hero { display: grid; gap: 1.75rem; }
   @media (min-width: 1024px) {
-    .hero { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 2.5rem; align-items: center; }
+    .hero { grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 2.5rem; align-items: center; }
   }
   .hero-install {
     display: none;
@@ -502,9 +480,11 @@ const stacks: { label: string; icon?: BrandName }[] = [
 </style>
 
 <script>
-  // Waitlist -> PostHog. capture() works in cookieless mode, so no identify() and no consent needed.
-  // If PostHog never loaded (ad blocker, offline) the visitor gets a GitHub-issue link instead; nothing is faked.
-  type PH = { capture: (e: string, p: object) => void; get_explicit_consent_status?: () => string; opt_out_capturing: () => void };
+  // Waitlist -> PostHog's capture endpoint, one event per submit. Submitting the form is consent for this purpose,
+  // so it is sent straight to the API: no SDK, no cookie, no person profile, and the cookie banner is untouched.
+  // If the request fails (ad blocker, offline) the visitor gets a GitHub-issue link instead; nothing is faked.
+  import { POSTHOG_HOST, POSTHOG_KEY } from "../lib/setup";
+
   const form = document.getElementById("waitlist-form") as HTMLFormElement | null;
   const status = document.getElementById("waitlist-status");
   const fallback = document.getElementById("waitlist-fallback");
@@ -513,18 +493,6 @@ const stacks: { label: string; icon?: BrandName }[] = [
       status.textContent = text;
       status.style.color = color;
     };
-    // The loader snippet sets window.__ph once array.js is up; give a slow connection ~2 s before giving up.
-    const loaded = (): Promise<PH | undefined> =>
-      new Promise((resolve) => {
-        let tries = 0;
-        const t = setInterval(() => {
-          const ph = (window as unknown as { __ph?: PH }).__ph;
-          if (ph || ++tries > 20) {
-            clearInterval(t);
-            resolve(ph);
-          }
-        }, 100);
-      });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
@@ -539,24 +507,29 @@ const stacks: { label: string; icon?: BrandName }[] = [
       const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       btn.disabled = true;
       say("Sending…");
-      const ph = await loaded();
-      if (!ph) {
+      try {
+        const res = await fetch(`${POSTHOG_HOST}/i/v0/e/`, {
+          method: "POST",
+          // text/plain keeps this a simple request (no CORS preflight)
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            api_key: POSTHOG_KEY,
+            event: "waitlist_signup",
+            distinct_id: crypto.randomUUID(),
+            timestamp: new Date().toISOString(),
+            properties: { email, stack, source: location.hostname, $process_person_profile: false },
+          }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        say(`Thanks. We'll email ${email}.`, "var(--diff-green)");
+        fallback.hidden = true;
+        form.reset();
+      } catch {
         say("We couldn't send that from your browser.", "var(--diff-red)");
         fallback.hidden = false;
+      } finally {
         btn.disabled = false;
-        return;
       }
-      // Consent is still pending: submitting the form is an explicit action, so count it cookieless
-      // (what "Decline" does) instead of dropping it. Cookies stay off until the visitor accepts.
-      if (ph.get_explicit_consent_status?.() === "pending") {
-        ph.opt_out_capturing();
-        document.getElementById("consent")?.setAttribute("hidden", "");
-      }
-      ph.capture("waitlist_signup", { email, stack, source: location.hostname });
-      say(`Thanks. We'll email ${email}.`, "var(--diff-green)");
-      fallback.hidden = true;
-      form.reset();
-      btn.disabled = false;
     });
   }
 </script>

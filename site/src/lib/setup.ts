@@ -28,3 +28,7 @@ export const SETUP_PROMPT = `Set up lookci, visual review for iOS apps, in this 
 4. Copy skills/lookci/SKILL.md from ${REPO} into this repo's agent skills folder so you follow the loop.
 5. Run lookci capture, then lookci review. Fix the findings your code caused, capture again, and tell me what changed.
 6. Never run lookci accept. Only I move baselines: when done, tell me to review the run and run it myself.`;
+
+// Public by design (a write-only project key); the same key the analytics snippet in BaseLayout uses.
+export const POSTHOG_KEY = "phc_tH7mn8PZYUnudyqyU4DwsMtJxfY2uGASg5ENeHrEzCTc";
+export const POSTHOG_HOST = "https://eu.i.posthog.com";
