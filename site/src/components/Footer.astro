@@ -18,6 +18,8 @@ import { withBase } from "../lib/url";
     <nav aria-label="Footer" class="flex flex-wrap items-center gap-x-5 gap-y-2">
       <a href={withBase("/docs/")} class="foot-link">Docs</a>
       <a href={withBase("/docs/mcp/")} class="foot-link">MCP</a>
+      <a href={withBase("/guides/")} class="foot-link">Guides</a>
+      <a href={withBase("/llms.txt")} class="foot-link">llms.txt</a>
       <a href={withBase("/#pricing")} class="foot-link">Pricing</a>
       <a href="https://github.com/ychetra/lookci" target="_blank" rel="noreferrer" class="foot-link">GitHub</a>
       {import.meta.env.PROD && <button type="button" data-consent-reset class="foot-link">Cookie settings</button>}

@@ -2,107 +2,28 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DocsShell from "../../components/docs/DocsShell.astro";
 import CodeBlock from "../../components/docs/CodeBlock.astro";
+import { bars, benchEnv, benchNote, checks, commands, concerns, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, statusLabel, yml, ymlCopy } from "../../lib/docs-content";
 import { withBase } from "../../lib/url";
 
 const sections = [
   { id: "quickstart", label: "Quickstart" },
   { id: "cli", label: "CLI" },
   { id: "config", label: "lookci.yml" },
+  { id: "modes", label: "Modes" },
+  { id: "checks", label: "Review checks" },
   { id: "determinism", label: "Determinism" },
   { id: "benchmark", label: "S1 benchmark" },
   { id: "license", label: "License" },
 ];
-
-const quickstart = `npm i -g github:ychetra/lookci
-
-cd ~/your-app
-lookci init        # writes lookci.yml
-# Set app.ios to your simulator build and flows to your Maestro files.
-lookci capture     # every takeScreenshot: <name> is a screen
-lookci accept      # you set the first baseline
-# … change UI …
-lookci capture && lookci diff
-lookci review      # local HTML: baseline / current / diff`;
-
-const prereqs = ["macOS + Xcode simulator", "Node ≥ 22.18", "Maestro 2.x", "Java 17+"];
-
-const commands = [
-  { cmd: "init", args: "", desc: "Write an example lookci.yml" },
-  { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
-  { cmd: "diff", args: "[--run <id>]", desc: "Compare with baselines", tag: "exit 1 on change" },
-  { cmd: "review", args: "[--run <id>]", desc: "Write a local review.html" },
-  { cmd: "audit", args: "[--run <id>]", desc: "Labels, 44×44 pt targets, likely truncated text", tag: "exit 1 on finding" },
-  { cmd: "accept", args: "[--run <id>] [--screen a,b]", desc: "Promote a run to baseline", human: true },
-  { cmd: "mcp", args: "", desc: "MCP server on stdio for agents" },
-];
-
-// [key, value, comment, required]
-const yml: [string, string, string, boolean][] = [
-  ["version:", " 1", "", true],
-  ["app:", "", "", true],
-  ["  ios:", " build/…/MyApp.app", "your CI's simulator build", true],
-  ["flows:", " .maestro/", "file or folder of flows", true],
-  ["device:", "", "", true],
-  ["  ios:", "", "", true],
-  ["    name:", " iPhone 16", "exact simctl name", true],
-  ["    runtime:", " iOS 26.3", "default: newest installed", false],
-  ["determinism:", "", "", false],
-  ["  locale:", " en_US", "", false],
-  ["  appearance:", " [light, dark]", "dark → <name>@dark", false],
-  ["  reduceMotion:", " true", "", false],
-  ["  masks:", " [last-synced]", "a11y ids painted out", false],
-  ["  tolerance:", " 0", "0 – 0.1 of pixels", false],
-  ["affected:", "", "for capture --affected", false],
-  ['  "src/screens/Settings/**":', " [settings]", "", false],
-];
 const nl = "\n";
-const ymlCopy = yml
-  .map(([k, v, c]) => `${k}${v}${c ? `  # ${c}` : ""}`)
-  .join("\n");
-
-type Status = "verified" | "built" | "next";
-const rules: { n: string; name: string; how: string; status: Status }[] = [
-  { n: "01", name: "Status bar", how: "--time 9:41", status: "verified" },
-  { n: "02", name: "Locale · appearance", how: "simctl ui appearance", status: "verified" },
-  { n: "03", name: "Reduce Motion", how: "ReduceMotionEnabled", status: "verified" },
-  { n: "04", name: "Keyboard", how: "hideKeyboard lint", status: "next" },
-  { n: "05", name: "Settle", how: "250 ms · 2 equal frames", status: "built" },
-  { n: "06", name: "Fingerprint", how: "sha256 → 12-char id", status: "built" },
-  { n: "07", name: "Masks", how: "a11y id → rect", status: "built" },
-  { n: "08", name: "3-sample", how: "flaky ≠ changed", status: "next" },
-];
-const statusLabel: Record<Status, string> = { verified: "Verified S1", built: "Built", next: "M1.1" };
-
-const bars = [
-  {
-    title: "5 screens + 5 hierarchy dumps",
-    rows: [
-      { label: "maestro mcp", value: "35.2 s", pct: 79.8, win: true },
-      { label: "maestro test", value: "44.1 s", pct: 100, win: false },
-    ],
-  },
-  {
-    title: "One hierarchy dump",
-    rows: [
-      { label: "inspect_screen", value: "121–147 ms", pct: 1.1, win: true },
-      { label: "CLI subprocess", value: "13.2 s", pct: 100, win: false },
-    ],
-  },
-];
-
-const licenses = [
-  { name: "Apache-2.0", kind: "Open source", what: "CLI · capture · diff engine · MCP", cls: "lic-a" },
-  { name: "FSL-1.1-ALv2", kind: "Source-available · M2", what: "Review portal, self-host OK · Apache after 2 yrs", cls: "lic-b" },
-  { name: "Commercial", kind: "Closed", what: "Managed Mac runners · SSO", cls: "lic-c" },
-];
 ---
 
-<BaseLayout title="Docs — lookci" description="Quickstart, CLI commands, lookci.yml, and verified iOS determinism rules for lookci." activeNav="docs">
+<BaseLayout title="Docs — lookci" description="Quickstart, CLI, lookci.yml, YOLO and Review modes, the 11 review checks and the iOS determinism rules." activeNav="docs" mdHref={withBase("/docs/index.md")}>
   <DocsShell active="guide" sections={sections}>
     <!-- Hero: pipeline instead of an intro paragraph -->
     <header class="px-5 sm:px-10 pt-10 pb-10 sm:pt-14 border-b" style="border-color: var(--rail);">
       <h1 class="text-[2rem] sm:text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em]" style="color: var(--fg);">Docs</h1>
-      <p class="mt-2 text-[15px]" style="color: var(--fg-muted);">Your build in. Reviewed screens out. lookci never compiles.</p>
+      <p class="mt-2 text-[15px]" style="color: var(--fg-muted);">Your build in. Reviewed screens out. lookci never compiles. <a href={withBase("/docs/index.md")} class="md-link">Markdown</a></p>
 
       <ol class="pipeline mt-8 well-stage bg-dot-grid rounded-2xl p-3 sm:p-4" aria-label="Capture pipeline">
         <li class="stage">
@@ -153,7 +74,7 @@ const licenses = [
 
     <section id="cli" class="doc-section">
       <h2 class="doc-h2"><span>02</span>CLI</h2>
-      <p class="doc-lede">Seven commands. Flags are per command; a stray flag fails.</p>
+      <p class="doc-lede">Flags are per command; a stray flag fails. Exit 0 ok, 1 changes or findings, 2 error.</p>
       <ul class="mt-5 rounded-xl border overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
         {commands.map((c) => (
           <li class="cmd-row">
@@ -173,7 +94,7 @@ const licenses = [
 
     <section id="config" class="doc-section">
       <h2 class="doc-h2"><span>03</span><code class="font-mono text-[0.95em]">lookci.yml</code></h2>
-      <p class="doc-lede">Strict: unknown keys and typos fail with their field path.</p>
+      <p class="doc-lede">Strict: unknown keys fail with their field path.</p>
       <CodeBlock class="mt-5" title="lookci.yml" copy={ymlCopy}>
         {yml.map(([k, v, c, req]) => (
           <span class="yl"><span class={req ? "yg yg-on" : "yg"} aria-hidden="true">●</span><span class="yk">{k}</span><span class="yv">{v}</span><span class="yc">{c ? "  # " + c : ""}</span>{nl}</span>
@@ -184,9 +105,43 @@ const licenses = [
       </p>
     </section>
 
+    <section id="modes" class="doc-section">
+      <h2 class="doc-h2"><span>04</span>Modes</h2>
+      <p class="doc-lede">Same pipeline in both: capture, diff, review, swarm verdicts, then a numbered task list.</p>
+      <ul class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        {modes.map((m) => (
+          <li class="rule">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[14px] font-medium" style="color: var(--fg);">{m.name}</span>
+              <span class="chip chip-sm">{m.tag}</span>
+            </div>
+            <p class="mt-3 text-[13px] leading-snug" style="color: var(--fg-muted);">{m.how}</p>
+          </li>
+        ))}
+      </ul>
+      <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">{modeNote}</p>
+    </section>
+
+    <section id="checks" class="doc-section">
+      <h2 class="doc-h2"><span>05</span>Review checks</h2>
+      <p class="doc-lede">{checks.length} deterministic checks per screen. <code class="font-mono">suggest</code> is taste: listed, never a failure.</p>
+      <ul class="mt-5 rounded-xl border overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
+        {checks.map((c) => (
+          <li class="cmd-row">
+            <code class="font-mono text-[13px] font-semibold" style="color: var(--fg);">{c.name}</code>
+            <span class="flex flex-wrap items-center gap-2 text-[13.5px]" style="color: var(--fg-muted);">
+              {c.fires}
+              <span class={c.sev === "suggest" ? "chip chip-sm" : "chip chip-sm chip-amber"}>{c.sev}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">Swarm regions: <code class="font-mono">{concerns}</code>. Thresholds and limits per rule: <a class="md-link" href="https://github.com/ychetra/lookci/blob/main/docs/audit.md">docs/audit.md</a>.</p>
+    </section>
+
     <section id="determinism" class="doc-section">
-      <h2 class="doc-h2"><span>04</span>Determinism</h2>
-      <p class="doc-lede">Eight rules, one per known flake source.</p>
+      <h2 class="doc-h2"><span>06</span>Determinism</h2>
+      <p class="doc-lede">One rule per known flake source.</p>
       <ul class="mt-5 grid grid-cols-2 xl:grid-cols-4 gap-2">
         {rules.map((r) => (
           <li class="rule">
@@ -200,14 +155,13 @@ const licenses = [
         ))}
       </ul>
       <div class="mt-4 flex flex-wrap gap-1.5 text-[12px]">
-        <span class="chip">Gate: &lt; 2% false diffs over 50 runs</span>
-        <span class="chip">Timezone = host Mac (no simulator switch)</span>
+        {determinismChips.map((c) => <span class="chip">{c}</span>)}
       </div>
     </section>
 
     <section id="benchmark" class="doc-section">
-      <h2 class="doc-h2"><span>05</span>S1 benchmark</h2>
-      <p class="doc-lede">macOS 26.3 · Xcode 26.2 · iOS 26.3 · Maestro 2.13.0</p>
+      <h2 class="doc-h2"><span>07</span>S1 benchmark</h2>
+      <p class="doc-lede">{benchEnv}</p>
       <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {bars.map((b) => (
           <figure class="rule m-0">
@@ -226,11 +180,11 @@ const licenses = [
           </figure>
         ))}
       </div>
-      <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">End-to-end 5-screen diff: 0 changed pixels, 0 semantic diffs (D15).</p>
+      <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">{benchNote}</p>
     </section>
 
     <section id="license" class="doc-section">
-      <h2 class="doc-h2"><span>06</span>License split</h2>
+      <h2 class="doc-h2"><span>08</span>License</h2>
       <div class="mt-5 lic-bar" role="img" aria-label="Apache-2.0, FSL-1.1-ALv2, Commercial">
         {licenses.map((l) => <span class={`lic-seg ${l.cls}`}>{l.name}</span>)}
       </div>
@@ -252,6 +206,9 @@ const licenses = [
 </BaseLayout>
 
 <style>
+  .md-link { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; color: var(--fg-muted); }
+  .md-link:hover { color: var(--fg); }
+
   /* Pipeline */
   .pipeline {
     display: grid;
