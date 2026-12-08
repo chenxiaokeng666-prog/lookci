@@ -58,7 +58,7 @@ export function createServer(deps: ServerDeps): McpServer {
       description:
         "Capture app screens on the iOS simulator (runs the project's Maestro flows with deterministic settings). Call after changing UI, before `diff`. Prefer `affectedSince` (a git ref) or `screens` to keep it fast.",
       inputSchema: {
-        screens: z.array(z.string()).min(1).optional().describe("Only these screen names"),
+        screens: z.array(z.string()).optional().describe("Only these screen names"),
         affectedSince: z.string().optional().describe("Git ref; capture screens mapped to files changed since it (lookci.yml `affected`)"),
       },
     },

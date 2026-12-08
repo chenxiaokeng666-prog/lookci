@@ -9,7 +9,7 @@ import { capture } from "./capture.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { captureText, createServer, diffText } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
-import { CHECKS, formatReview, reviewRun, type Check } from "./review.ts";
+import { formatReview, reviewRun, type Check } from "./review.ts";
 import { auditRun, compareRun, openStore, type Store } from "./store.ts";
 
 const USAGE = `Usage: lookci <command> [options]
