@@ -2,6 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DocsShell from "../../components/docs/DocsShell.astro";
 import CodeBlock from "../../components/docs/CodeBlock.astro";
+import { withBase } from "../../lib/url";
 import BrandMark, { type BrandName } from "../../components/BrandMark.astro";
 import skill from "../../../../skills/lookci/SKILL.md?raw";
 
@@ -127,7 +128,7 @@ const tools = [
       <CodeBlock class="mt-5 skill-block" title="skills/lookci/SKILL.md" code={skill.trimEnd()} />
     </section>
 
-    <a href="/docs" class="next-link group">
+    <a href={withBase("/docs/")} class="next-link group">
       <span class="text-[12px] font-mono" style="color: var(--fg-subtle);">Back</span>
       <span class="text-[17px] font-medium" style="color: var(--fg);"><span class="inline-block group-hover:-translate-x-0.5 transition-transform">←</span> CLI, config and determinism</span>
     </a>

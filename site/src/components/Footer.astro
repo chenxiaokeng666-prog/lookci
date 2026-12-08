@@ -1,7 +1,11 @@
+---
+import { withBase } from "../lib/url";
+---
+
 <footer style="border-top: 1px solid var(--border);">
   <div class="wrap py-8 flex flex-col md:flex-row md:items-center justify-between gap-5 text-[13px]" style="color: var(--fg-subtle);">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <a href="/" class="inline-flex min-h-11 items-center gap-2 font-semibold tracking-[-0.03em] text-[14px]" style="color: var(--fg);">
+      <a href={withBase("/")} class="inline-flex min-h-11 items-center gap-2 font-semibold tracking-[-0.03em] text-[14px]" style="color: var(--fg);">
         <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="3" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" />
           <rect x="11" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" stroke-opacity="0.35" />
@@ -12,9 +16,9 @@
       <span class="font-mono text-[11.5px]">CLI + MCP Apache-2.0 · Portal FSL-1.1-ALv2</span>
     </div>
     <nav aria-label="Footer" class="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <a href="/docs" class="foot-link">Docs</a>
-      <a href="/docs/mcp" class="foot-link">MCP</a>
-      <a href="/#pricing" class="foot-link">Pricing</a>
+      <a href={withBase("/docs/")} class="foot-link">Docs</a>
+      <a href={withBase("/docs/mcp/")} class="foot-link">MCP</a>
+      <a href={withBase("/#pricing")} class="foot-link">Pricing</a>
       <a href="https://github.com/ychetra/lookci" target="_blank" rel="noreferrer" class="foot-link">GitHub</a>
       <span>© 2026</span>
     </nav>

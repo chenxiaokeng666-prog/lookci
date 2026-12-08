@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import DiffWorkbench from "../components/DiffWorkbench.astro";
 import BrandMark, { type BrandName } from "../components/BrandMark.astro";
 import CodeBlock from "../components/docs/CodeBlock.astro";
+import { withBase } from "../lib/url";
 
 const waitlistUrl = import.meta.env.PUBLIC_WAITLIST_URL ?? "";
 
@@ -47,7 +48,7 @@ const clients: { key: string; label: string; icon: BrandName; file: string; code
 ];
 
 const plans = [
-  { name: "OSS", price: "$0", unit: "forever", facts: ["CLI, diff, MCP", "Apache-2.0"], cta: "Docs", href: "/docs" },
+  { name: "OSS", price: "$0", unit: "forever", facts: ["CLI, diff, MCP", "Apache-2.0"], cta: "Docs", href: withBase("/docs/") },
   { name: "Free", price: "$0", unit: "/mo", facts: ["1 app, public repos", "14-day history"], cta: "Join", href: "#waitlist" },
   { name: "Team", price: "$49", unit: "/mo", facts: ["3 apps, unlimited screens", "Required PR check"], cta: "Join", href: "#waitlist", featured: true },
   { name: "Pro", price: "$199", unit: "/mo", facts: ["300 managed min", "then $0.15/min"], cta: "Join", href: "#waitlist" },
@@ -74,7 +75,7 @@ const stacks: { label: string; icon?: BrandName }[] = [
       </p>
       <div class="mt-7 flex flex-wrap items-center justify-center gap-2.5">
         <a href="#waitlist" class="btn-tactile h-11 px-5 text-[14px]">Join design partners</a>
-        <a href="/docs" class="btn-outline h-11 px-5 text-[14px]">Read the docs</a>
+        <a href={withBase("/docs/")} class="btn-outline h-11 px-5 text-[14px]">Read the docs</a>
       </div>
     </div>
 
@@ -126,8 +127,8 @@ const stacks: { label: string; icon?: BrandName }[] = [
             <li class="flex flex-col items-center gap-3 min-w-0">
               <div class="phone phone-sm w-full max-w-[200px]">
                 <div class="phone-screen">
-                  <img class="only-light" src={`/screens/${s.name}-light.webp`} width="460" height="1000" alt={`${s.name} screen`} loading="lazy" decoding="async" />
-                  <img class="only-dark" src={`/screens/${s.name}-dark.webp`} width="460" height="1000" alt={`${s.name} screen`} loading="lazy" decoding="async" />
+                  <img class="only-light" src={withBase(`/screens/${s.name}-light.webp`)} width="460" height="1000" alt={`${s.name} screen`} loading="lazy" decoding="async" />
+                  <img class="only-dark" src={withBase(`/screens/${s.name}-dark.webp`)} width="460" height="1000" alt={`${s.name} screen`} loading="lazy" decoding="async" />
                 </div>
               </div>
               <span class="inline-flex items-center gap-1.5 font-mono text-[11.5px] sm:text-[12px] min-w-0" style="color: var(--fg-muted);">
@@ -184,14 +185,14 @@ const stacks: { label: string; icon?: BrandName }[] = [
               </button>
             ))}
           </div>
-          <a href="/docs/mcp" class="text-[13px] link">MCP reference →</a>
+          <a href={withBase("/docs/mcp/")} class="text-[13px] link">MCP reference →</a>
         </div>
         {clients.map((c, i) => (
           <div class="mt-3" data-client-panel={c.key} id={`home-panel-${c.key}`} hidden={i !== 0} role="tabpanel" aria-labelledby={`home-tab-${c.key}`}>
             <CodeBlock title={c.file} code={c.code} />
           </div>
         ))}
-        <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">Pre-alpha: <a href="/docs" class="link">install from source</a> until the npm release.</p>
+        <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">Pre-alpha: <a href={withBase("/docs/")} class="link">install from source</a> until the npm release.</p>
       </div>
     </div>
   </section>

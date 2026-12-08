@@ -1,13 +1,15 @@
 ---
 // Shared docs frame: Guide/MCP switch + on-page section list (lg only), main column on the right.
+import { withBase } from "../../lib/url";
+
 interface Props {
   active: "guide" | "mcp";
   sections: { id: string; label: string }[];
 }
 const { active, sections } = Astro.props;
 const pages = [
-  { key: "guide", href: "/docs", label: "Guide" },
-  { key: "mcp", href: "/docs/mcp", label: "MCP" },
+  { key: "guide", href: withBase("/docs/"), label: "Guide" },
+  { key: "mcp", href: withBase("/docs/mcp/"), label: "MCP" },
 ];
 ---
 

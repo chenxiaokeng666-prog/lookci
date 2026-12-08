@@ -1,4 +1,6 @@
 ---
+import { withBase } from "../lib/url";
+
 // Hero demo built from real Journaly captures. The "PR" frame is the same screen with the stat grid
 // shifted 10px; the red overlay is the computed pixel diff between the two.
 const modes = [
@@ -43,26 +45,26 @@ const agents = [
     <div class="wb-phone-stage">
       <div class="phone wb-phone">
         <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="Journaly performance screen, baseline vs PR">
-          <img class="only-light wb-base" src="/screens/performance-light.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" fetchpriority="high" decoding="async" draggable="false" />
-          <img class="only-dark wb-base" src="/screens/performance-dark.webp" width="460" height="1000" alt="Baseline capture of the Journaly performance screen" decoding="async" draggable="false" />
+          <img class="only-light wb-base" src={withBase("/screens/performance-light.webp")} width="460" height="1000" alt="Baseline capture of the Journaly performance screen" fetchpriority="high" decoding="async" draggable="false" />
+          <img class="only-dark wb-base" src={withBase("/screens/performance-dark.webp")} width="460" height="1000" alt="Baseline capture of the Journaly performance screen" decoding="async" draggable="false" />
           <div class="wb-layer wb-pr" aria-hidden="true">
-            <img class="only-light" src="/screens/performance-light-pr.webp" width="460" height="1000" alt="" fetchpriority="high" decoding="async" draggable="false" />
-            <img class="only-dark" src="/screens/performance-dark-pr.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
+            <img class="only-light" src={withBase("/screens/performance-light-pr.webp")} width="460" height="1000" alt="" fetchpriority="high" decoding="async" draggable="false" />
+            <img class="only-dark" src={withBase("/screens/performance-dark-pr.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
           </div>
           {/* Each agent's fix lands on the capture: baseline pixels slide in from where the PR put them */}
           {agents.map((a) => (
             <div class={`wb-layer sw-fix sw-fix-${a.p.kind}`} data-sw={a.key} data-st="idle" aria-hidden="true" style={a.p.style}>
               {a.p.kind === "img" && (
                 <>
-                  <img class="only-light" src="/screens/performance-light.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
-                  <img class="only-dark" src="/screens/performance-dark.webp" width="460" height="1000" alt="" decoding="async" draggable="false" />
+                  <img class="only-light" src={withBase("/screens/performance-light.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
+                  <img class="only-dark" src={withBase("/screens/performance-dark.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
                 </>
               )}
             </div>
           ))}
           <div class="wb-layer wb-diff" aria-hidden="true">
-            <img class="only-light" src="/screens/performance-light-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
-            <img class="only-dark" src="/screens/performance-dark-diff.png" width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
+            <img class="only-light" src={withBase("/screens/performance-light-diff.png")} width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
+            <img class="only-dark" src={withBase("/screens/performance-dark-diff.png")} width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
           </div>
           <div class="wb-mask" aria-hidden="true"></div>
           <input class="wb-range" type="range" min="6" max="94" value="50" aria-label="Scrub between baseline and PR" disabled />

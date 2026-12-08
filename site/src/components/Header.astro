@@ -1,5 +1,6 @@
 ---
 import BrandMark from "./BrandMark.astro";
+import { withBase } from "../lib/url";
 
 interface Props {
   activeNav?: "home" | "docs" | "mcp";
@@ -7,10 +8,10 @@ interface Props {
 
 const { activeNav = "home" } = Astro.props;
 const links = [
-  { href: "/#how", label: "How it works", key: "" },
-  { href: "/#agents", label: "Agents", key: "" },
-  { href: "/#pricing", label: "Pricing", key: "" },
-  { href: "/docs", label: "Docs", key: "docs" },
+  { href: withBase("/#how"), label: "How it works", key: "" },
+  { href: withBase("/#agents"), label: "Agents", key: "" },
+  { href: withBase("/#pricing"), label: "Pricing", key: "" },
+  { href: withBase("/docs/"), label: "Docs", key: "docs" },
 ];
 ---
 
@@ -19,7 +20,7 @@ const links = [
   style="background-color: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--border);"
 >
   <div class="wrap h-14 flex items-center justify-between gap-4">
-    <a href="/" class="inline-flex min-h-11 items-center gap-2 shrink-0" aria-label="lookci home">
+    <a href={withBase("/")} class="inline-flex min-h-11 items-center gap-2 shrink-0" aria-label="lookci home">
       <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="3" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" />
         <rect x="11" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" stroke-opacity="0.35" />
@@ -44,7 +45,7 @@ const links = [
     </nav>
 
     <div class="flex items-center gap-1.5 shrink-0">
-      <a href="/docs" class="nav-link md:hidden inline-flex min-h-11 items-center px-2.5 rounded-lg text-[13.5px]">Docs</a>
+      <a href={withBase("/docs/")} class="nav-link md:hidden inline-flex min-h-11 items-center px-2.5 rounded-lg text-[13.5px]">Docs</a>
       <a
         href="https://github.com/ychetra/lookci"
         target="_blank"
@@ -63,7 +64,7 @@ const links = [
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
         </svg>
       </button>
-      <a href="/#waitlist" class="btn-tactile min-h-11 px-3.5 text-[13px] ml-1.5">Get access</a>
+      <a href={withBase("/#waitlist")} class="btn-tactile min-h-11 px-3.5 text-[13px] ml-1.5">Get access</a>
     </div>
   </div>
 </header>
