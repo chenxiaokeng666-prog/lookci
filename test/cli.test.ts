@@ -51,6 +51,10 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   const html = await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8");
   assert.match(html, /Renamed &lt;Save&gt;/);
   assert.match(html, /diffs\/home\.png/);
+  assert.match(html, /annotated\/home\.png/);
+  assert.match(html, /@media print\{.*section\{break-after:page/);
+  const drawn = await readFile(join(dir, ".lookci", "runs", r2, "annotated", "home.png"));
+  assert.equal(drawn.subarray(1, 4).toString(), "PNG");
 });
 
 test("diff exits 2 when there is no capture to compare", async () => {

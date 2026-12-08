@@ -30,9 +30,9 @@ const loopTools = ["capture", "diff", "screen", "audit", "review", "explain_inte
 const tools = [
   { name: "capture", params: ["screens?: string[]", "affectedSince?: git-ref"], ret: "run id + settle status per screen" },
   { name: "diff", params: ["runId?"], ret: "text: CHANGED · unchanged · NEW · MISSING, with ~ - + ↕ lines" },
-  { name: "screen", params: ["screen", 'kind: current | baseline | diff | a11y', "runId?"], ret: "PNG, or the a11y tree as JSON" },
+  { name: "screen", params: ["screen", 'kind: current | baseline | diff | a11y | annotated | compare', "runId?"], ret: "PNG (annotated: numbered finding boxes; compare: baseline | current), or the a11y tree as JSON" },
   { name: "audit", params: ["runId?"], ret: "missing label · target < 44 pt · likely truncated text" },
-  { name: "review", params: ["runId?"], ret: "a11y · copy · layout · pixel: one line per finding, rect in pt" },
+  { name: "review", params: ["runId?", "screens?: string[]", "checks?: string[]", "verdicts?: object[]"], ret: "a11y · copy · layout · pixel: one line per finding, rect in pt" },
   { name: "explain_intent", params: ["screen", "note", "runId?"], ret: "ack; note shown to the reviewer" },
   { name: "pr_status", params: ["pr: number"], ret: "portal check state + comments", m2: true },
 ];

@@ -1,6 +1,7 @@
 // Four deterministic checks over one stored capture (docs/06-ux-cases.md). lookci finds; the coding agent fixes (D3, D11).
 import { auditA11y, flatten, type A11yElement, type A11yNode, type Frame } from "./a11y.ts";
 import { z } from "zod";
+import { annotate, compare } from "./annotate.ts";
 import { diffPixels, PixelImageError } from "./pixel.ts";
 import { maskRects, pixelScale, pngWidth, stripMasked, type Concern, type Store } from "./store.ts";
 
@@ -241,6 +242,37 @@ function byPlace(a: Finding, b: Finding): number {
     a.check.localeCompare(b.check) ||
     a.note.localeCompare(b.note)
   );
+}
+
+/** Badge number = 1-based position in `findings`, the order `formatReview` prints them. */
+const marks = (findings: Finding[]) => findings.map(({ rect, severity }) => ({ rect, severity }));
+const treeOf = (raw: Buffer) => storedTree.parse(JSON.parse(raw.toString("utf8")));
+
+/** The run's PNG for `screen` with `findings` (that screen's, as `reviewRun` returned them) drawn on it. */
+export async function annotatedScreen(store: Store, runId: string | undefined, screen: string, findings: Finding[]): Promise<Buffer> {
+  const png = await store.readScreen(runId, screen, "current");
+  const tree = treeOf(await store.readScreen(runId, screen, "a11y"));
+  return annotate(png, marks(findings), pixelScale(tree, pngWidth(png)));
+}
+
+/** Baseline | arrow | current. Findings are the baseline's own; a green check marks those the current screen no longer has. */
+export async function compareScreen(store: Store, runId: string | undefined, screen: string, masks?: string[]): Promise<Buffer> {
+  const run = await store.finishedRun(runId);
+  if (!(await store.baselineKeys(run.fingerprintId)).includes(screen)) {
+    throw new Error(`No baseline for screen "${screen}" in run ${run.runId}; a human runs \`lookci accept\` first`);
+  }
+  const stored = await store.readBaseline(run.fingerprintId, screen);
+  const before = { png: stored.png, tree: storedTree.parse(stored.tree) };
+  const png = await store.readScreen(run.runId, screen, "current");
+  const current = { png, tree: treeOf(await store.readScreen(run.runId, screen, "a11y")) };
+  const key = (f: Finding) => `${f.check}${f.rect}${f.note}`;
+  const was = reviewScreen(screen, before, { masks });
+  const now = new Set(reviewScreen(screen, current, { baseline: before, masks }).map(key));
+  return compare(before.png, png, {
+    beforeFindings: marks(was),
+    fixedRects: was.filter((f) => !now.has(key(f))).map((f) => f.rect),
+    pixelScale: pixelScale(before.tree, pngWidth(before.png)),
+  });
 }
 
 /** Agent-facing text: one header line, then one line per finding. */
