@@ -110,7 +110,7 @@ export function createServer(deps: ServerDeps): McpServer {
       inputSchema: {
         runId,
         screens: z.array(z.string()).optional().describe("Only these screens; default all in the run"),
-        checks: z.array(z.enum(CHECKS)).min(1).optional().describe("Only these checks; default all 4"),
+        checks: z.array(z.enum(CHECKS)).optional().describe("Only these checks; default all 4"),
         verdicts: z.array(z.object({ screen: z.string(), concern: z.enum(CONCERNS), note: z.string().min(1).max(2000) })).optional()
           .describe("Save verdicts before reviewing; needs runId. Never accepts a change."),
       },
