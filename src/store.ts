@@ -36,16 +36,16 @@ export function openStore(root = ".lookci") {
   const runDir = (runId: string) => join(root, "runs", check("run", runId));
   const baseDir = (fpId: string) => join(root, "baselines", check("run", fpId));
 
-  /** Newest finished run. strict: refuse when the newest capture didn't finish, so a CLI gate never passes on a stale run. */
-  async function latestRunId(strict = false): Promise<string> {
-    const ids = (await listDir(join(root, "runs"))).filter((d) => SAFE_RUN.test(d)).sort().reverse();
-    for (const id of ids) {
-      const meta = await readJson<RunMeta>(join(runDir(id), "run.json")).catch(() => undefined);
-      if (meta && meta.complete !== false) return id;
-      if (strict)
-        throw new Error(`The latest capture (${id}) did not finish: it failed or is still running. Capture again, or pass --run <id> to use an older run.`);
-    }
-    throw new Error("No finished runs yet. Run `lookci capture` first.");
+  /** The newest run, which must have finished: a gate never passes on an older run after a failed capture. */
+  async function latestRunId(): Promise<string> {
+    const id = (await listDir(join(root, "runs"))).filter((d) => SAFE_RUN.test(d)).sort().at(-1);
+    if (id === undefined) throw new Error("No finished runs yet. Run `lookci capture` first.");
+    const meta = await readJson<RunMeta>(join(runDir(id), "run.json")).catch(() => undefined);
+    if (meta === undefined)
+      throw new Error(`The latest run (${id}) has an unreadable run.json. Delete .lookci/runs/${id} and capture again, or pass --run <id> to use an older run.`);
+    if (meta.complete === false)
+      throw new Error(`The latest capture (${id}) did not finish: it failed or is still running. Capture again, or pass --run <id> to use an older run.`);
+    return id;
   }
 
   async function readRun(runId?: string): Promise<RunMeta> {
@@ -73,8 +73,6 @@ export function openStore(root = ".lookci") {
     root,
     readRun,
     finishedRun,
-    /** Default run for CLI commands: the newest run, which must have finished. */
-    cliRunId: (runId?: string) => (runId === undefined ? latestRunId(true) : Promise.resolve(runId)),
 
     async createRun(opts: { fingerprint: Fingerprint; partial: boolean }): Promise<string> {
       await mkdir(join(root, "runs"), { recursive: true });

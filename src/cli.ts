@@ -83,7 +83,6 @@ async function main(argv: string[]): Promise<number | "serving"> {
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
-  const runId = () => store.cliRunId(values.run);
 
   switch (cmd) {
     case "init":
@@ -99,20 +98,20 @@ async function main(argv: string[]): Promise<number | "serving"> {
       return 0;
     }
     case "diff": {
-      const r = await diffText(store, await optionalConfig(), await runId());
+      const r = await diffText(store, await optionalConfig(), values.run);
       console.log(r.text);
       return r.changed ? 1 : 0;
     }
     case "review":
-      console.log(`Wrote ${await review(store, await optionalConfig(), await runId())}`);
+      console.log(`Wrote ${await review(store, await optionalConfig(), values.run)}`);
       return 0;
     case "audit": {
-      const { screens } = await auditRun(store, await runId());
+      const { screens } = await auditRun(store, values.run);
       console.log(formatAudit(screens));
       return screens.some((s) => s.findings.length) ? 1 : 0;
     }
     case "accept": {
-      const { accepted, removed } = await store.accept(await runId(), list(values.screen));
+      const { accepted, removed } = await store.accept(values.run, list(values.screen));
       console.log(`Accepted ${accepted.length} screen(s): ${accepted.join(", ")}`);
       if (removed.length) console.log(`Removed ${removed.length} obsolete baseline(s): ${removed.join(", ")}`);
       return 0;

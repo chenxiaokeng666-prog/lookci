@@ -6,7 +6,7 @@ export type SimList = { devices: Record<string, SimDevice[]> };
 export type PickedDevice = { udid: string; name: string; runtime: string; booted: boolean };
 
 /** "com.apple.CoreSimulator.SimRuntime.iOS-18-2" → "iOS 18.2" */
-function runtimeName(key: string): string | undefined {
+export function runtimeName(key: string): string | undefined {
   const m = /SimRuntime\.iOS-([\d-]+)$/.exec(key);
   return m ? `iOS ${m[1]!.replaceAll("-", ".")}` : undefined;
 }

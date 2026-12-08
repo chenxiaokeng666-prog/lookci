@@ -20,14 +20,18 @@ const hierarchy = JSON.stringify({
 });
 
 /** Fake Mac: records every simctl/git/maestro call and answers deterministically. */
-function fakeMac(changedFiles = "", opts: { failRun?: boolean; sims?: unknown; launchctl?: Record<string, string> } = {}) {
+function fakeMac(changedFiles = "", opts: { failRun?: boolean; sims?: unknown; launchctl?: Record<string, string | Error> } = {}) {
   const calls: string[] = [];
   let closed = 0;
   const exec: Exec = async (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
     const a = args.join(" ");
     if (cmd === "xcrun" && a.startsWith("simctl list")) return JSON.stringify(opts.sims ?? simList);
-    if (cmd === "xcrun" && a.startsWith("simctl spawn ")) return opts.launchctl?.[args[2]!] ?? "";
+    if (cmd === "xcrun" && a.startsWith("simctl spawn ")) {
+      const out = opts.launchctl?.[args[2]!] ?? "";
+      if (out instanceof Error) throw out;
+      return out;
+    }
     if (cmd === "xcrun" && a.includes(" io ")) await writeFile(args.at(-1)!, png(10, 10, [255, 255, 255]));
     if (cmd === "xcodebuild") return "Xcode 16.2\nBuild version 16C5032a\n";
     if (cmd === "sw_vers") return "15.2\n";
@@ -147,7 +151,9 @@ test("a run is the default run only once capture finished, and Maestro session a
   const broken = fakeMac("", { failRun: true });
   await assert.rejects(capture({ config, store, exec: broken.exec, openMaestro: broken.openMaestro, cwd: dir }, {}), /flow failed/);
   assert.equal(broken.closed, 1);
-  assert.equal((await store.readRun()).runId, s.runId);
+  // The failed capture is newest, so there is no default run until a capture finishes; an explicit id still works.
+  await assert.rejects(store.readRun(), /latest capture .* did not finish/);
+  assert.equal((await store.readRun(s.runId)).runId, s.runId);
 });
 
 test("git runs in the project dir and reads NUL-separated paths", async () => {
@@ -178,7 +184,9 @@ test("a Maestro driver left on another booted simulator fails fast: it owns port
         { udid: "U1", name: "iPhone 16", state: "Booted", isAvailable: true },
         { udid: "U2", name: "iPhone 16e", state: "Booted", isAvailable: true },
         { udid: "U3", name: "iPad", state: "Booted", isAvailable: true },
+        { udid: "U4", name: "iPhone 15", state: "Booted", isAvailable: true },
       ],
+      "com.apple.CoreSimulator.SimRuntime.watchOS-11-2": [{ udid: "W1", name: "Apple Watch", state: "Booted", isAvailable: true }],
     },
   };
   const driver = "123\t0\tUIKitApplication:dev.mobile.maestro-driver-iosUITests.xctrunner[ab12][rb-legacy]\n";
@@ -190,8 +198,11 @@ test("a Maestro driver left on another booted simulator fails fast: it owns port
   assert.ok(!mac.calls.some((c) => c.startsWith("maestro.open") || c.includes("simctl install")), mac.calls.join("\n"));
   await assert.rejects(store.readRun(), /No finished runs/);
 
-  // The driver on the target device itself is fine (Maestro reuses it).
-  const own = fakeMac("", { sims, launchctl: { U1: driver } });
+  // Fine: the driver on the target itself (Maestro reuses it), a stopped driver job (PID "-"),
+  // a simulator whose launchctl fails, and non-iOS simulators (never asked).
+  const stopped = "-\t0\tUIKitApplication:dev.mobile.maestro-driver-iosUITests.xctrunner[ab12][rb-legacy]\n";
+  const own = fakeMac("", { sims, launchctl: { U1: driver, U3: stopped, U4: new Error("launchctl: boom"), W1: driver } });
   const s = await capture({ config, store, exec: own.exec, openMaestro: own.openMaestro, cwd: dir }, {});
   assert.equal((await store.readRun()).runId, s.runId);
+  assert.ok(!own.calls.some((c) => c.includes("spawn W1")), own.calls.join("\n"));
 });
