@@ -4,8 +4,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { formatAudit, formatDiff } from "./report.ts";
-import { reviewRun, formatReview } from "./review.ts";
-import { auditRun, compareRun, type Store } from "./store.ts";
+import { CHECKS, reviewRun, formatReview } from "./review.ts";
+import { auditRun, compareRun, CONCERNS, type Store } from "./store.ts";
 
 export type CaptureRequest = { screens?: string[]; affectedSince?: string };
 export type CaptureSummary = { runId: string; screens: { key: string; stable: boolean }[]; note?: string };
@@ -106,13 +106,20 @@ export function createServer(deps: ServerDeps): McpServer {
     "review",
     {
       description:
-        "Run 4 deterministic checks on a run (a11y, doubled copy, misaligned layout, pixel changes vs baseline). One line per finding: screen, severity, check, rect in pt, note naming the element. Fix them in code, then `capture` again.",
-      inputSchema: { runId },
+        "Run 4 deterministic checks on a run (a11y, doubled copy, misaligned layout, pixel changes vs baseline). One line per finding: screen, severity, check, rect in pt, note naming the element. Fix them in code, then `capture` again. `screens` and `checks` narrow the review. `verdicts` stores a reviewer's verdict per screen and concern; it is listed as a `cached` line while that screen's PNG, tree and baseline stay the same.",
+      inputSchema: {
+        runId,
+        screens: z.array(z.string()).optional().describe("Only these screens; default all in the run"),
+        checks: z.array(z.enum(CHECKS)).min(1).optional().describe("Only these checks; default all 4"),
+        verdicts: z.array(z.object({ screen: z.string(), concern: z.enum(CONCERNS), note: z.string().min(1).max(2000) })).optional()
+          .describe("Save verdicts before reviewing. Never accepts a change."),
+      },
     },
     guard(async (args) => {
+      for (const v of args.verdicts ?? []) await store.writeVerdict(args.runId, v.screen, v.concern, v.note);
       const config = await deps.getConfig();
-      const r = await reviewRun(store, { runId: args.runId, masks: config?.determinism.masks });
-      return text(formatReview(r.findings, r.skipped, r.partial));
+      const r = await reviewRun(store, { runId: args.runId, masks: config?.determinism.masks, screens: args.screens, checks: args.checks });
+      return text(formatReview(r.findings, r.skipped, r.partial, r));
     }),
   );
 

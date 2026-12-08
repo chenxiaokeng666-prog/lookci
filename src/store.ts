@@ -1,4 +1,5 @@
 // Local `.lookci/` store (docs/05-spec.md §1.2) and run-vs-baseline compare.
+import { createHash } from "node:crypto";
 import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { auditA11y, diffA11y, type A11yNode, type Frame } from "./a11y.ts";
@@ -19,6 +20,9 @@ export type RunMeta = {
 };
 
 export type ScreenKind = "current" | "baseline" | "diff" | "a11y";
+/** Swarm review concerns (skills/lookci-swarm). Verdicts are opaque agent text; lookci only stores them. */
+export const CONCERNS = ["buttons", "a11y", "copy", "layout", "visual"] as const;
+export type Concern = (typeof CONCERNS)[number];
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 const SAFE_RUN = /^[A-Za-z0-9-]+$/;
@@ -184,6 +188,35 @@ export function openStore(root = ".lookci") {
       return readJson<Record<string, string>>(join(runDir(meta.runId), "intent.json")).catch((e: NodeJS.ErrnoException) =>
         e.code === "ENOENT" ? {} : Promise.reject(new Error(`Run ${meta.runId} has an unreadable intent.json: ${e.message}`)),
       );
+    },
+
+    /** Hash of what a verdict judged: current PNG, a11y tree and baseline PNG ("none" when absent). */
+    async verdictKey(runId: string | undefined, key: string): Promise<string> {
+      const meta = await finishedRun(runId);
+      if (!Object.hasOwn(meta.screens, check("screen", key))) throw new Error(`Run ${meta.runId} has no screen "${key}"`);
+      const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+      const baseline = await readFile(join(baseDir(meta.fingerprintId), `${key}.png`)).then(sha, () => "none");
+      const parts = [sha(await store.readScreen(meta.runId, key, "current")), sha(await store.readScreen(meta.runId, key, "a11y")), baseline];
+      return sha(parts.join(":"));
+    },
+
+    async writeVerdict(runId: string | undefined, key: string, concern: Concern, note: string): Promise<void> {
+      if (!CONCERNS.includes(concern)) throw new Error(`Unknown concern ${JSON.stringify(concern)}`);
+      const dir = join(root, "verdicts", await store.verdictKey(runId, key));
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, `${concern}.txt`), note);
+    },
+
+    /** Cached verdicts for this exact screen content; an unreadable screen has none. */
+    async readVerdicts(runId: string | undefined, key: string): Promise<Partial<Record<Concern, string>>> {
+      const hash = await store.verdictKey(runId, key).catch(() => undefined);
+      const out: Partial<Record<Concern, string>> = {};
+      if (!hash) return out;
+      for (const c of CONCERNS) {
+        const note = await readFile(join(root, "verdicts", hash, `${c}.txt`), "utf8").catch(() => undefined);
+        if (note !== undefined) out[c] = note;
+      }
+      return out;
     },
 
     /** `png` undefined removes a stale diff image (sizes differ, nothing to draw). */

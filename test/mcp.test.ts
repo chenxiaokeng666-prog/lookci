@@ -133,3 +133,43 @@ test("explain_intent stores the note on the run", async () => {
   await call("explain_intent", { screen: "home", note: "New empty state" });
   assert.deepEqual(await store.readIntent(runId), { home: "New empty state" });
 });
+
+test("review slices by screens and checks; an unknown screen is an error, not an empty review", async () => {
+  const { store, runId, call, textOf } = await connect();
+  const doubled: A11yNode = { role: "other", frame: { x: 0, y: 0, width: 10, height: 60 }, children: [
+    { role: "text", label: "Today", frame: { x: 0, y: 0, width: 10, height: 20 } },
+    { role: "text", label: "Today", frame: { x: 0, y: 22, width: 10, height: 20 } },
+  ] };
+  await store.writeScreen(runId, "about", { png: png(10, 10, [255, 255, 255]), tree: doubled, stable: true });
+  assert.equal(textOf(await call("review", { screens: ["about"], checks: ["copy"] })), [
+    "1 check, 1 finding",
+    'about  warn   copy   0,0 10×42 pt  text "Today" appears twice, stacked',
+  ].join("\n"));
+  assert.equal(textOf(await call("review", { screens: ["home"], checks: ["copy", "pixel"] })), [
+    "Review incomplete, 0 findings",
+    "pixel skipped, no baseline: home",
+  ].join("\n"));
+  const r = await call("review", { screens: ["nope"] });
+  assert.equal(r.isError, true);
+  assert.match(textOf(r), /has no screen\(s\): nope/);
+});
+
+test("review caches swarm verdicts by screen content (PNG + tree + baseline) per concern", async () => {
+  const { store, runId, call, textOf } = await connect();
+  const saved = textOf(await call("review", { checks: ["copy"], verdicts: [{ screen: "home", concern: "buttons", note: "Save sits\nunder the fold" }] }));
+  assert.match(saved, /^cached  home  buttons  Save sits\\nunder the fold$/m);
+  // Same content in a new run: the verdict is reused.
+  const same = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(same, "home", { png: png(10, 10, [255, 255, 255]), tree, stable: true });
+  await store.finishRun(same);
+  assert.match(textOf(await call("review", { checks: ["copy"] })), /^cached  home  buttons  /m);
+  // Any change to the PNG, the tree or the baseline is a miss.
+  await store.accept(same);
+  assert.doesNotMatch(textOf(await call("review", { checks: ["copy"] })), /cached/);
+  const moved = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(moved, "home", { png: png(10, 10, [0, 0, 0]), tree, stable: true });
+  await store.finishRun(moved);
+  assert.doesNotMatch(textOf(await call("review", { checks: ["copy"] })), /cached/);
+  assert.equal((await call("review", { verdicts: [{ screen: "home", concern: "vibes", note: "x" }] })).isError, true);
+  assert.equal((await call("review", { verdicts: [{ screen: "../x", concern: "copy", note: "x" }] })).isError, true);
+});

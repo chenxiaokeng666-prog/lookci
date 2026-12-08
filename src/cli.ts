@@ -9,6 +9,7 @@ import { capture } from "./capture.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { captureText, createServer, diffText } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
+import { CHECKS, formatReview, reviewRun, type Check } from "./review.ts";
 import { auditRun, compareRun, openStore, type Store } from "./store.ts";
 
 const USAGE = `Usage: lookci <command> [options]
@@ -17,7 +18,8 @@ const USAGE = `Usage: lookci <command> [options]
   capture [--screens a,b] [--affected <git-ref>]
                                      run flows on the simulator, store screens
   diff [--run <id>] [--json]         compare with baselines (exit 1 on any change)
-  review [--run <id>]                write a local HTML review page
+  review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel]
+                                     print findings, write a local HTML review page
   audit [--run <id>] [--json]        accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
   mcp                                MCP server on stdio, for coding agents
@@ -30,7 +32,7 @@ const OPTIONS = {
   init: {},
   capture: { screens: str, affected: str },
   diff: { run: str, json: { type: "boolean" as const } },
-  review: { run: str },
+  review: { run: str, screens: str, check: str },
   audit: { run: str, json: { type: "boolean" as const } },
   accept: { run: str, screen: str },
   mcp: {},
@@ -41,8 +43,9 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
-async function review(store: Store, config: Config | undefined, runId?: string): Promise<string> {
-  const { run, results } = await compareRun(store, { runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
+async function review(store: Store, config: Config | undefined, runId?: string, screens?: string[]): Promise<string> {
+  const { run, results: all } = await compareRun(store, { runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
+  const results = screens?.length ? all.filter((r) => screens.includes(r.screen)) : all;
   const intent = await store.readIntent(run.runId);
   const dir = join(store.root, "runs", run.runId);
   const base = relative(dir, join(store.root, "baselines", run.fingerprintId));
@@ -81,7 +84,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected", string>> & { json?: boolean };
+    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check", string>> & { json?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
@@ -118,9 +121,17 @@ async function main(argv: string[]): Promise<number | "serving"> {
       console.log(r.text);
       return r.changed ? 1 : 0;
     }
-    case "review":
-      console.log(`Wrote ${await review(store, await optionalConfig(), values.run)}`);
+    case "review": {
+      const config = await optionalConfig();
+      const screens = list(values.screens);
+      const checks = list(values.check);
+      const bad = checks?.find((c) => !(CHECKS as readonly string[]).includes(c));
+      if (bad) throw new Error(`Unknown check ${JSON.stringify(bad)}; use ${CHECKS.join(", ")}`);
+      const r = await reviewRun(store, { runId: values.run, masks: config?.determinism.masks, screens, checks: checks as Check[] | undefined });
+      console.log(formatReview(r.findings, r.skipped, r.partial, r));
+      console.log(`Wrote ${await review(store, config, r.runId, screens)}`);
       return 0;
+    }
     case "audit": {
       const { run, screens } = await auditRun(store, values.run);
       console.log(values.json ? JSON.stringify({ runId: run.runId, screens }) : formatAudit(screens));
