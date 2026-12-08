@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in lookci is broken or gives a wrong result.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The exact command or MCP tool call, with its arguments.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The error or JSON output. Attach the PNGs if a diff or review looks wrong.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "lookci 0.1.0, Node 22.18, macOS 15, iOS 18 simulator (iPhone 16)"
+    validations:
+      required: true
