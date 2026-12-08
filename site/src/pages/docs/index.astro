@@ -13,8 +13,7 @@ const sections = [
   { id: "license", label: "License" },
 ];
 
-const quickstart = `git clone https://github.com/ychetra/lookci && cd lookci
-npm install && npm run build && npm link
+const quickstart = `npm i -g lookci
 
 cd ~/your-app
 lookci init        # writes lookci.yml
@@ -149,7 +148,7 @@ const licenses = [
       <ul class="mt-4 flex flex-wrap gap-1.5" aria-label="Prerequisites">
         {prereqs.map((p) => <li class="chip">{p}</li>)}
       </ul>
-      <CodeBlock class="mt-5" title="terminal · from source (pre-alpha)" code={quickstart} />
+      <CodeBlock class="mt-5" title="terminal" code={quickstart} />
     </section>
 
     <section id="cli" class="doc-section">
