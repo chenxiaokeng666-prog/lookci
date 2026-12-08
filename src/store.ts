@@ -17,7 +17,16 @@ export type RunMeta = {
   /** false until capture finishes; unfinished runs are never the default run. Absent = finished. */
   complete?: boolean;
   screens: Record<string, { stable: boolean }>;
+  /** D25: runs of one matrix capture share this id (a run-id-shaped timestamp, so it sorts before its members) and its planned `batchSize`. */
+  batch?: string;
+  batchSize?: number;
 };
+
+/** "iPhone 17e", or "iPhone 17e · largeText" for a variant run: the header of a run in a batch (D25). */
+export const runLabel = (r: Pick<RunMeta, "fingerprint">): string => r.fingerprint.device + (r.fingerprint.variant ? ` · ${r.fingerprint.variant}` : "");
+
+/** The id format createRun makes (an ISO time with ":" and "." as "-"), so it sorts by time. */
+export const newRunId = () => new Date().toISOString().replace(/[:.]/g, "-");
 
 export type ScreenKind = "current" | "baseline" | "diff" | "a11y";
 /** Swarm review region concerns (D21, skills/lookci-swarm). Verdicts are opaque agent text; lookci only stores them. */
@@ -26,7 +35,6 @@ export type Concern = (typeof CONCERNS)[number];
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 const SAFE_RUN = /^[A-Za-z0-9-]+$/;
-/** The id format createRun makes (an ISO time with ":" and "." as "-"), so it sorts by time. */
 const RUN_ID = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
 
 function check(kind: "screen" | "run", value: string): string {
@@ -76,6 +84,7 @@ export function openStore(root = ".lookci") {
     if (!isObj(meta) || meta.runId !== id || !isObj(meta.screens) || !Object.values(meta.screens).every(isObj))
       throw new Error(`Corrupt run.json in run ${JSON.stringify(id)}`);
     check("run", meta.fingerprintId);
+    if (meta.batch !== undefined) check("run", meta.batch);
     Object.keys(meta.screens).forEach((k) => check("screen", k));
     return meta;
   }
@@ -87,16 +96,39 @@ export function openStore(root = ".lookci") {
     return meta;
   }
 
+  /** D25: every run of the latest capture. A plain capture is one run. A matrix capture must have all its runs, finished: a gate never passes on part of a matrix. */
+  async function latestBatch(): Promise<RunMeta[]> {
+    const newest = await readRun(await latestRunId());
+    const { batch, batchSize } = newest;
+    if (batch === undefined) return [newest];
+    const runs: RunMeta[] = [];
+    for (const id of (await listDir(join(root, "runs"))).filter((d) => RUN_ID.test(d) && d >= batch).sort()) {
+      const meta = await readRun(id);
+      if (meta.batch === batch) runs.push(meta);
+    }
+    const bad = runs.find((r) => r.complete === false);
+    if (bad) throw new Error(`Run ${bad.runId} (${runLabel(bad)}) of the latest capture did not finish. Capture again, or pass --run <id> to use one run.`);
+    if (runs.length !== batchSize)
+      throw new Error(`The latest capture planned ${batchSize} run(s) but only ${runs.length} were captured: a device failed. Capture again, or pass --run <id> to use one run.`);
+    return runs;
+  }
+
   const store = {
     root,
     readRun,
     finishedRun,
+    latestBatch,
 
-    async createRun(opts: { fingerprint: Fingerprint; partial: boolean }): Promise<string> {
+    /** The run `runId` names, else every run of the latest capture (D25). */
+    async targetRuns(runId?: string): Promise<RunMeta[]> {
+      return runId === undefined ? latestBatch() : [await finishedRun(runId)];
+    },
+
+    async createRun(opts: { fingerprint: Fingerprint; partial: boolean; batch?: { id: string; size: number } }): Promise<string> {
       await mkdir(join(root, "runs"), { recursive: true });
       // Timestamp ids sort chronologically; retry on a same-millisecond collision.
       for (;;) {
-        const runId = new Date().toISOString().replace(/[:.]/g, "-");
+        const runId = newRunId();
         try {
           await mkdir(runDir(runId));
         } catch (e) {
@@ -106,6 +138,7 @@ export function openStore(root = ".lookci") {
         const meta: RunMeta = {
           runId, createdAt: new Date().toISOString(), fingerprint: opts.fingerprint,
           fingerprintId: fingerprintId(opts.fingerprint), partial: opts.partial, complete: false, screens: {},
+          ...(opts.batch && { batch: opts.batch.id, batchSize: opts.batch.size }),
         };
         await writeMeta(runDir(runId), meta);
         return runId;

@@ -52,6 +52,7 @@ Review mode: do this per screen. YOLO: fix the unambiguous items first, then ask
 
 ## Rules
 
+- lookci boots and shuts down its own devices; don't run parallel captures or builds.
 - Run `lookci accept` never. Edit `.lookci/baselines/` never. Call `explain_intent` for a regression never; fix it.
 - `⚠ unstable: never settled` means the screen kept moving. Add `waitForAnimationToEnd` before its `takeScreenshot`, or ask the human to mask the element in `lookci.yml`.
 - `No baselines for fingerprint …` means this device has no accepted screens yet. Say so; it is not a failure.

@@ -8,12 +8,14 @@ app:
 flows: .maestro/            # a flow file or a folder; each `takeScreenshot: <name>` is a screen
 device:
   ios:
-    name: iPhone 16
+    name: iPhone 16          # or a list, captured one at a time: [iPhone 17e, iPhone 17 Pro, iPhone 17 Pro Max]
     # runtime: iOS 18.2      # default: newest installed
   # android:
-  #   avd: Pixel_9           # from `emulator -list-avds`; booted headless if not running
+  #   avd: Pixel_9           # from `emulator -list-avds` (or a list); booted headless if not running, shut down after capture
   #   timezone: UTC          # emulator zone (iOS inherits the host's)
   #   fontScale: 1
+# variants: [largeText, dark]  # extra whole-run captures per device: biggest accessibility text, dark appearance
+# timeouts: { exec: 60, boot: 240, flow: 300 }  # seconds; a hung command or boot shuts the device lookci booted down
 determinism:
   locale: en_US
   appearance: [light, dark]  # dark screens are stored as <name>@dark

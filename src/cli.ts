@@ -6,18 +6,18 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { capture } from "./capture.ts";
-import { loadConfig, type Config } from "./config.ts";
-import { captureText, createServer, diffText } from "./mcp.ts";
+import { loadConfig, VARIANTS, type Config } from "./config.ts";
+import { captureText, createServer, diffText, perRun } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
 import { annotatedScreen, formatReview, reviewRun, type Check, type Finding } from "./review.ts";
-import { auditRun, compareRun, openStore, type Store } from "./store.ts";
+import { auditRun, compareRun, openStore, runLabel, type Store } from "./store.ts";
 
 const USAGE = `Usage: lookci <command> [options]
 
   init                               write an example lookci.yml
-  capture [--screens a,b] [--affected <git-ref>] [--platform ios|android]
-                                     run flows on the simulator, store screens
-  diff [--run <id>] [--json]         compare with baselines (exit 1 on any change)
+  capture [--screens a,b] [--affected <git-ref>] [--platform ios|android] [--device <name>] [--variant default|largeText|dark]
+                                     run flows on each configured device in turn, store screens
+  diff [--run <id>] [--json]         compare with baselines (exit 1 on any change); no --run covers every run of the latest capture
   review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,
                                 emoji-icon,placeholder-copy,vague-error]
                                      print findings, write a local HTML review page
@@ -31,7 +31,7 @@ Exit codes: 0 = success/no changes or findings; 1 = changes or findings; 2 = err
 const str = { type: "string" } as const;
 const OPTIONS = {
   init: {},
-  capture: { screens: str, affected: str, platform: str },
+  capture: { screens: str, affected: str, platform: str, device: str, variant: str },
   diff: { run: str, json: { type: "boolean" as const } },
   review: { run: str, screens: str, check: str },
   audit: { run: str, json: { type: "boolean" as const } },
@@ -97,7 +97,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform", string>> & { json?: boolean };
+    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
@@ -113,24 +113,29 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const screens = list(values.screens);
       if (values.platform !== undefined && values.platform !== "ios" && values.platform !== "android") throw new Error("--platform must be ios or android");
       const platform = values.platform as "ios" | "android" | undefined; // checked above
-      const req = { ...(screens && { screens }), ...(values.affected !== undefined && { affectedSince: values.affected }), ...(platform && { platform }) };
+      if (values.variant !== undefined && values.variant !== "default" && !(VARIANTS as readonly string[]).includes(values.variant)) throw new Error(`--variant must be default, ${VARIANTS.join(" or ")}`);
+      const req = {
+        ...(screens && { screens }), ...(values.affected !== undefined && { affectedSince: values.affected }), ...(platform && { platform }),
+        ...(values.device !== undefined && { device: values.device }), ...(values.variant !== undefined && { variant: values.variant }),
+      };
       console.log(captureText(await capture({ config: await loadConfig(), store }, req)));
       return 0;
     }
     case "diff": {
       const config = await optionalConfig();
       if (values.json) {
-        const { run, results } = await compareRun(store, {
-          runId: values.run,
-          masks: config?.determinism.masks,
-          tolerance: config?.determinism.tolerance,
-        });
-        const screens = results.map(({ pixelRatio, ...result }) => ({
-          ...result,
-          ...(pixelRatio !== undefined && { pixelPercent: pixelRatio * 100 }),
-        }));
-        console.log(JSON.stringify({ runId: run.runId, results: screens }));
-        return results.some((result) => result.status !== "unchanged") ? 1 : 0;
+        const runs = [];
+        for (const meta of await store.targetRuns(values.run)) {
+          const { run, results } = await compareRun(store, { runId: meta.runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
+          const screens = results.map(({ pixelRatio, ...result }) => ({
+            ...result,
+            ...(pixelRatio !== undefined && { pixelPercent: pixelRatio * 100 }),
+          }));
+          runs.push({ runId: run.runId, device: run.fingerprint.device, ...(run.fingerprint.variant && { variant: run.fingerprint.variant }), results: screens });
+        }
+        // One run keeps the flat shape; a matrix capture lists its runs (D25).
+        console.log(JSON.stringify(runs.length === 1 ? { runId: runs[0]!.runId, results: runs[0]!.results } : { runs }));
+        return runs.some((r) => r.results.some((result) => result.status !== "unchanged")) ? 1 : 0;
       }
       const r = await diffText(store, config, values.run);
       console.log(r.text);
@@ -140,20 +145,31 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const config = await optionalConfig();
       const screens = list(values.screens);
       const checks = list(values.check);
-      const r = await reviewRun(store, { runId: values.run, masks: config?.determinism.masks, allow: config?.style.allow, screens, checks: checks as Check[] | undefined });
-      console.log(formatReview(r.findings, r.skipped, r.partial, r));
-      console.log(`Wrote ${await review(store, config, r.runId, screens, r.findings)}`);
+      const files: string[] = [];
+      console.log(await perRun(store, values.run, async (run) => {
+        const r = await reviewRun(store, { runId: run.runId, masks: config?.determinism.masks, allow: config?.style.allow, screens, checks: checks as Check[] | undefined });
+        files.push(await review(store, config, r.runId, screens, r.findings));
+        return formatReview(r.findings, r.skipped, r.partial, r);
+      }));
+      for (const file of files) console.log(`Wrote ${file}`);
       return 0;
     }
     case "audit": {
-      const { run, screens } = await auditRun(store, values.run);
-      console.log(values.json ? JSON.stringify({ runId: run.runId, screens }) : formatAudit(screens));
-      return screens.some((s) => s.findings.length) ? 1 : 0;
+      const audits = [];
+      for (const meta of await store.targetRuns(values.run)) audits.push(await auditRun(store, meta.runId));
+      if (values.json) console.log(JSON.stringify(audits.length === 1 ? { runId: audits[0]!.run.runId, screens: audits[0]!.screens } : { runs: audits.map(({ run, screens }) => ({ runId: run.runId, device: run.fingerprint.device, ...(run.fingerprint.variant && { variant: run.fingerprint.variant }), screens })) }));
+      else console.log(audits.length === 1 ? formatAudit(audits[0]!.screens) : audits.map(({ run, screens }) => `## ${runLabel(run)} (run ${run.runId})\n${formatAudit(screens)}`).join("\n\n"));
+      return audits.some((a) => a.screens.some((s) => s.findings.length)) ? 1 : 0;
     }
     case "accept": {
-      const { accepted, removed } = await store.accept(values.run, list(values.screen));
-      console.log(`Accepted ${accepted.length} screen(s): ${accepted.join(", ")}`);
-      if (removed.length) console.log(`Removed ${removed.length} obsolete baseline(s): ${removed.join(", ")}`);
+      // No --run on a matrix capture accepts every run of it, each into its own device's baselines (D25).
+      const runs = await store.targetRuns(values.run);
+      for (const run of runs) {
+        const { accepted, removed } = await store.accept(run.runId, list(values.screen));
+        const head = runs.length > 1 ? `${runLabel(run)}: ` : "";
+        console.log(`${head}Accepted ${accepted.length} screen(s): ${accepted.join(", ")}`);
+        if (removed.length) console.log(`${head}Removed ${removed.length} obsolete baseline(s): ${removed.join(", ")}`);
+      }
       return 0;
     }
     default: {
