@@ -1,9 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { auditA11y, flatten, insetViolations, minTarget, type A11yNode } from "../src/a11y.ts";
 import { fromMaestroHierarchy } from "../src/maestro-hierarchy.ts";
-import { maskRects } from "../src/store.ts";
+import { reviewRun } from "../src/review.ts";
+import { maskRects, openStore } from "../src/store.ts";
+import { png } from "./helpers.ts";
 
 const load = async (name: string) => readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const near = (a: number, b: number, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
@@ -67,6 +71,17 @@ test("ATF edge exception: a 32 dp control touching the screen edge passes, one i
     ],
   };
   assert.deepEqual(auditA11y(tree).map((f) => f.element.label), ["Inner"]);
+});
+
+test("a stored Android tree keeps platform and insets through `review` (found e2e: the stored-tree schema dropped them)", async () => {
+  const store = openStore(join(await mkdtemp(join(tmpdir(), "lookci-droid-review-")), ".lookci"));
+  const tree = fromMaestroHierarchy(await load("maestro-inspect-android-chat-modal.json"), { density: 420 });
+  const fingerprint = { platform: "android" as const, device: "Pixel_9", api: "36", image: "x", abi: "arm64-v8a", density: 420, fontScale: 1, tz: "UTC" };
+  const runId = await store.createRun({ fingerprint, partial: false });
+  await store.writeScreen(runId, "chat", { png: png(10, 10, [255, 255, 255]), tree, stable: true });
+  await store.finishRun(runId);
+  const { findings } = await reviewRun(store, { runId, checks: ["a11y"] });
+  assert.match(findings.find((f) => f.note.includes("Open menu"))!.note, /44×44 dp, under 48/);
 });
 
 test("Android insets use the tree's real bands, on any screen height", () => {

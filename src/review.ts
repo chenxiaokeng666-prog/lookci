@@ -256,6 +256,8 @@ const storedTree: z.ZodType<A11yNode> = z.object({
   value: z.string().optional(),
   frame: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
   children: z.array(z.lazy(() => storedTree)).optional(),
+  platform: z.literal("android").optional(),
+  insets: z.object({ top: z.number(), bottom: z.number() }).optional(),
 });
 
 type SkippedChecks = Partial<Record<

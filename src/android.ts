@@ -44,6 +44,7 @@ const DEMO = ["shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e
 
 /**
  * argv for `adb`, one command per entry. Appearance first: a night-mode change makes SystemUI drop demo mode (spike S2), so demo mode goes last.
+ * shortcut: only the app's locale is pinned; the system locale needs root (spike S2), so the AVD's own locale is the baseline. Upgrade with a rooted `setprop persist.sys.locale` if a team needs it.
  * The app locale applies on next launch, like iOS; `cmd alarm set-timezone` works on a running emulator without root.
  */
 export function determinismCommands(serial: string, s: AndroidSettings): string[][] {
