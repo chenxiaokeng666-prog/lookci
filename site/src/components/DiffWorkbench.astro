@@ -245,7 +245,8 @@ const artVars = `--art:${art};--i1:${icons[0]};--i2:${icons[1]};--i3:${icons[2]}
 
   /* ---- Mock screen: everything absolutely placed, sizes in cqw ---- */
   .ms, .ann { position: absolute; inset: 0; pointer-events: none; }
-  .ms { background: #fff; transition: opacity 0.4s ease; }
+  /* isolate: each screen stacks on its own, so a before element's z-index never paints over the after in Slide. */
+  .ms { isolation: isolate; background: #fff; transition: opacity 0.4s ease; }
   /* The app: a calm planner. Ink #0f1b2d, lake blue #1f5a8a (selection, button), amber #f2a65a (sun, streak, Pro),
      slate #5e6b7a (secondary text), hairline #dce3eb. Type is the iOS system face, on a 4 pt grid (1cqw = 3.93 pt). */
   .m {
@@ -374,6 +375,7 @@ const artVars = `--art:${art};--i1:${icons[0]};--i2:${icons[1]};--i3:${icons[2]}
   .ms-after { display: none; }
   [data-mode="slide"] .wb-screen { cursor: ew-resize; }
   [data-mode="slide"] .wb-handle { display: block; }
+  [data-mode="slide"] .ms-before { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
   [data-mode="slide"] .ms-after { display: block; clip-path: inset(0 0 0 var(--split)); }
   [data-mode="slide"] .ann-after { display: block; clip-path: inset(0 0 0 var(--split)); }
   [data-mode="slide"] .ann-before { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
