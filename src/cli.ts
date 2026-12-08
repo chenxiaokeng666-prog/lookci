@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // lookci CLI (docs/05-spec.md). `accept` is the only command that writes baselines, and it is for humans.
 import { constants } from "node:fs";
-import { copyFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -9,7 +9,7 @@ import { capture } from "./capture.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { captureText, createServer, diffText } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
-import { formatReview, reviewRun, type Check } from "./review.ts";
+import { annotatedScreen, formatReview, reviewRun, type Check, type Finding } from "./review.ts";
 import { auditRun, compareRun, openStore, type Store } from "./store.ts";
 
 const USAGE = `Usage: lookci <command> [options]
@@ -43,15 +43,26 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
-async function review(store: Store, config: Config | undefined, runId?: string, screens?: string[]): Promise<string> {
+async function review(store: Store, config: Config | undefined, runId: string | undefined, screens: string[] | undefined, findings: Finding[]): Promise<string> {
   const { run, results: all } = await compareRun(store, { runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
   const results = screens?.length ? all.filter((r) => screens.includes(r.screen)) : all;
   const intent = await store.readIntent(run.runId);
   const dir = join(store.root, "runs", run.runId);
   const base = relative(dir, join(store.root, "baselines", run.fingerprintId));
   const img = (src: string, alt: string) => `<figure><img src="${esc(src)}" alt="${alt}"><figcaption>${alt}</figcaption></figure>`;
+  await mkdir(join(dir, "annotated"), { recursive: true });
+  const annotated = new Set<string>();
+  for (const { screen, status } of results) {
+    const mine = findings.filter((f) => f.screen === screen);
+    if (status === "missing" || mine.length === 0) continue;
+    // A damaged PNG or tree costs that screen its annotated image, not the whole page.
+    await annotatedScreen(store, run.runId, screen, mine)
+      .then((png) => writeFile(join(dir, "annotated", `${screen}.png`), png))
+      .then(() => annotated.add(screen), () => {});
+  }
   const sections = results.map((r) => {
     const imgs = [
+      annotated.has(r.screen) && img(`annotated/${r.screen}.png`, "annotated"),
       r.status !== "new" && img(`${base}/${r.screen}.png`, "baseline"),
       r.status !== "missing" && img(`${r.screen}.png`, "current"),
       r.status === "changed" && r.pixelRatio && !r.sizeMismatch && img(`diffs/${r.screen}.png`, "diff"),
@@ -68,7 +79,8 @@ ${note ? `<p class="intent">Intent: ${esc(note)}</p>` : ""}${changes.length ? `<
   const html = `<!doctype html><meta charset="utf-8"><title>lookci ${esc(run.runId)}</title>
 <style>body{font:14px system-ui;margin:24px;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}
 section{border-top:1px solid #8884;padding:12px 0}.unchanged{opacity:.6}.imgs{display:flex;gap:12px;flex-wrap:wrap}
-img{max-width:260px;border:1px solid #8886}figure{margin:0}.intent{font-style:italic}small{font-weight:400;color:#888}</style>
+img{max-width:260px;border:1px solid #8886}figure{margin:0}.intent{font-style:italic}small{font-weight:400;color:#888}
+@media print{body{margin:0;background:#fff;color:#000}section{break-after:page;break-inside:avoid;border:0}.unchanged{opacity:1}img{max-width:30vw}}</style>
 <h1>Run ${esc(run.runId)}</h1><p>Fingerprint ${esc(run.fingerprintId)}. Accept with <code>lookci accept --run ${esc(run.runId)}</code>.</p>
 ${sections.join("\n")}`;
   const file = join(dir, "review.html");
@@ -127,7 +139,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const checks = list(values.check);
       const r = await reviewRun(store, { runId: values.run, masks: config?.determinism.masks, screens, checks: checks as Check[] | undefined });
       console.log(formatReview(r.findings, r.skipped, r.partial, r));
-      console.log(`Wrote ${await review(store, config, r.runId, screens)}`);
+      console.log(`Wrote ${await review(store, config, r.runId, screens, r.findings)}`);
       return 0;
     }
     case "audit": {
