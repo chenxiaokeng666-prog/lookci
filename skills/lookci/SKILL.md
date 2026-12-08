@@ -1,24 +1,48 @@
 ---
 name: lookci
-description: Visual review of real iOS app screens through the lookci MCP tools. Use after changing anything a user can see in a mobile app (UI code, styles, copy, layout, assets), before opening a PR, or when asked whether a screen changed.
+description: Visual review of real iOS and Android app screens through the lookci MCP tools, in YOLO (fix everything) or Review (human picks fixes) mode. Use after changing anything a user can see in a mobile app (UI code, styles, copy, layout, assets), before opening a PR, or when asked whether a screen changed.
 ---
 
 # lookci
 
-lookci captures the app's screens on the iOS simulator and compares them with baselines a human accepted. You check; a human accepts.
+lookci captures the app's screens and compares them with baselines a human accepted. You find and fix; a human accepts.
 
-## Loop
+## Mode
 
-1. **Capture** with `capture`. Pass `affectedSince: "<base branch>"` to capture only the screens mapped to your changed files; pass `screens` when you know them. Done when it returns a run id.
-2. **Diff** with `diff`. Done when every screen reads `unchanged`, or you have a verdict for each `CHANGED`, `NEW` and `MISSING` screen.
-3. For each changed screen, decide **intended** or **regression**. Read the semantic lines first (`~` changed, `-` removed, `+` added, `↕` shifted); fetch `screen` with `kind: "diff"` or `"current"` when pixels changed with no semantic lines.
-   - Regression: fix the code, go back to step 1.
-   - Intended: call `explain_intent` with one sentence a reviewer can check against the image ("Save renamed to Submit per issue #12").
-4. **Review** with `review`. Findings include a screen and a rect in pt, plus the element name when available. Fix the `error` and `warn` lines your change caused. Judge `info` pixel lines using step 3. If a check was skipped, report the reason and resolve it before calling the run clean. With more than one changed screen, run this step with the `lookci-swarm` skill.
-5. Report to the human: run id, each changed screen with its verdict, and that they accept with `lookci accept` after review.
+Read `mode:` in `lookci.yml`. The user's words win: "review mode" is `review`, "yolo" is `yolo`. Default `yolo`.
+
+## Pipeline
+
+1. **Capture:** `capture {affectedSince: "<base branch>"}` (or `{screens: [...]}`). Done when you hold a run id.
+2. **Diff:** `diff {}`. Done when every screen is `unchanged`, or `CHANGED`, `NEW` and `MISSING` screens are listed. Capture stays serial on one device.
+3. **Review:** `review {runId}`. One changed screen: act on its lines. More than one: run the `lookci-swarm` skill, which returns the same findings plus verdicts.
+4. **Task list:** merge into ONE list, numbered per screen:
+   `#n  <screen>  <severity>  <concern>  <rect>  <note> → <proposed fix>`
+   - `suggest` is taste. List it as a suggestion, never as a bug.
+   - A user's gradient or brand colour is intentional; skip it. `style.allow` in `lookci.yml` names the allowed styles.
+   - A skipped check: say why and resolve it before calling the run clean.
+5. **Act** per mode below.
+6. **Intended change:** a screen that changed on purpose gets `explain_intent {screen, note}` with one sentence a reviewer can check against the image ("Save renamed to Submit per issue #12").
+7. **Close** with exactly: "Baselines unchanged. When you're happy, run `lookci accept` (human only)."
+
+## YOLO
+
+1. Print the task list.
+2. Implement every non-`suggest` fix. Implement `suggest` items only when the user asked for them (lookci.yml has no key for it).
+3. `capture {screens: [<affected>]}`, then `review` again. Repeat up to 3 loops, until no non-`suggest` finding remains.
+4. For each changed screen, call `screen {screen, kind: "compare"}` and show the image inline in chat. With no baseline, `compare` errors: show `kind: "annotated"` instead.
+5. One summary line per screen: "fixed #1 #3, left #2 (suggest)".
+
+## Review
+
+Per changed screen, in order:
+1. `screen {screen, kind: "annotated"}`, shown inline, then its `#n` items.
+2. Ask the human which to fix. Use your question UI when you have one (Claude Code: AskUserQuestion, `multiSelect: true`, one option per `#n`); otherwise print a numbered prompt and wait.
+3. Implement only the chosen items, recapture that screen, show `kind: "compare"`.
+4. Move to the next screen.
 
 ## Rules
 
-- Baselines change only when a human runs `lookci accept`. Your job ends at `explain_intent`; leave `lookci accept` and edits under `.lookci/baselines/` to the human.
-- `⚠ unstable: never settled` means the screen kept moving (animation, clock, spinner). Add `waitForAnimationToEnd` before its `takeScreenshot`, or ask the human to mask the element in `lookci.yml`.
-- `No baselines for fingerprint …` means this Xcode/simulator has no accepted screens yet. Say so; it is not a failure.
+- Run `lookci accept` never. Edit `.lookci/baselines/` never. Call `explain_intent` for a regression never; fix it.
+- `⚠ unstable: never settled` means the screen kept moving. Add `waitForAnimationToEnd` before its `takeScreenshot`, or ask the human to mask the element in `lookci.yml`.
+- `No baselines for fingerprint …` means this device has no accepted screens yet. Say so; it is not a failure.
