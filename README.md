@@ -24,7 +24,7 @@ A real run on a Flutter app (Pocketify) in the iOS Simulator. A button label cha
 
 ## Why lookci
 
-- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator and Maestro can drive it, lookci can diff it. No test code in your app.
+- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator and Maestro can drive it, lookci can diff it. No test code in your app. Example flows: [React Native / Expo](examples/flows/react-native.yaml), [Flutter](examples/flows/flutter.yaml).
 - **Says *what* changed, not just "pixels differ".** The accessibility tree diff reports renamed buttons, removed text and shifted elements.
 - **Low-flake by design.** Pinned status bar, locale, appearance and Reduce Motion, settle detection, masks, and baselines kept per device fingerprint.
 - **Agent-native.** An MCP server and a ready-made skill let coding agents capture, diff and explain UI changes. Only humans accept baselines.

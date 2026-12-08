@@ -1,0 +1,27 @@
+# Example lookci flow for a Flutter app. Each `takeScreenshot: <name>` is one lookci screen.
+#
+# Flutter draws its own widgets, so iOS sees them only through Semantics. Give elements stable ids
+# and labels so masks, `tapOn: id:` and the a11y diff work:
+#   Semantics(identifier: 'get-started', button: true, label: 'Get started', child: ...)
+#   Semantics(identifier: 'last-synced', child: Text('Synced 2 min ago'))
+# `identifier` (Flutter 3.19+) becomes the iOS accessibilityIdentifier: list it under
+# `determinism.masks` in lookci.yml to paint out content that changes on every run.
+# Give icon-only buttons a `label` (or IconButton's `tooltip`) so screen readers and the a11y diff can name them.
+#
+# Build: `flutter build ios --simulator --debug`, then set `app.ios` in lookci.yml to
+# build/ios/iphonesimulator/Runner.app.
+appId: com.example.myapp
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd
+- takeScreenshot: welcome
+
+- tapOn:
+    id: "get-started"
+- waitForAnimationToEnd
+- takeScreenshot: sign-up
+
+- tapOn: "Skip for now"
+- waitForAnimationToEnd
+- takeScreenshot: home

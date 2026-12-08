@@ -1,0 +1,26 @@
+# Example lookci flow for a React Native / Expo app. Each `takeScreenshot: <name>` is one lookci screen.
+#
+# Give elements stable ids and labels so masks, `tapOn: id:` and the a11y diff work:
+#   <Pressable testID="get-started" accessibilityLabel="Get started" accessibilityRole="button">
+#   <Text testID="last-synced">Synced 2 min ago</Text>
+# On iOS, `testID` becomes the accessibilityIdentifier: list it under `determinism.masks` in
+# lookci.yml to paint out content that changes on every run (times, dates, random avatars).
+# Give icon-only buttons an `accessibilityLabel` so screen readers and the a11y diff can name them.
+#
+# Expo: point `app.ios` in lookci.yml at the simulator .app from `npx expo run:ios` or an
+# EAS build with `"ios": { "simulator": true }`. Expo Go is not supported: it is one app for every project.
+appId: com.example.myapp
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd
+- takeScreenshot: welcome
+
+- tapOn:
+    id: "get-started"
+- waitForAnimationToEnd
+- takeScreenshot: sign-up
+
+- tapOn: "Skip for now"
+- waitForAnimationToEnd
+- takeScreenshot: home
