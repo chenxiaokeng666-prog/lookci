@@ -4,7 +4,7 @@ import { withBase } from "../lib/url";
 // Hero demo built from real Journaly captures. The "PR" frame is the same screen with the stat grid
 // shifted 10px; the red overlay is the computed pixel diff between the two.
 const modes = [
-  { key: "swarm", label: "Swarm", hint: "4 checkers, 1 capture", badge: "new" },
+  { key: "swarm", label: "Swarm", hint: "4 reviewers, 1 capture" },
   { key: "slide", label: "Slide", hint: "Drag across the phone" },
   { key: "diff", label: "Diff", hint: "Only changed pixels" },
   { key: "mask", label: "Mask", hint: "Ignore live regions" },
@@ -34,7 +34,6 @@ const agents = [
       >
         <span class="wb-mode-head">
           <span class="wb-mode-label">{m.label}</span>
-          {m.badge && <span class="wb-mode-badge">{m.badge}</span>}
         </span>
         <span class="wb-mode-hint">{m.hint}</span>
       </button>
@@ -53,7 +52,7 @@ const agents = [
           </div>
           {/* Each agent's fix lands on the capture: baseline pixels slide in from where the PR put them */}
           {agents.map((a) => (
-            <div class={`wb-layer sw-fix sw-fix-${a.p.kind}`} data-sw={a.key} data-st="idle" aria-hidden="true" style={a.p.style}>
+            <div class={`wb-layer sw-fix sw-fix-${a.p.kind}`} data-sw={a.key} data-st="pinned" aria-hidden="true" style={a.p.style}>
               {a.p.kind === "img" && (
                 <>
                   <img class="only-light" src={withBase("/screens/performance-light.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
@@ -78,7 +77,7 @@ const agents = [
           <div
             class="sw-agent"
             data-sw={a.key}
-            data-st="idle"
+            data-st="pinned"
             style={`--c: ${a.color}; --cbg: ${a.bg}; --x: ${a.x}; --y: ${a.y}; --w: ${a.w}; --h: ${a.h}; --sx: ${a.sx}; --sy: ${a.sy};`}
           >
             <span class="sw-box"></span>
@@ -89,7 +88,7 @@ const agents = [
                 <span class="sw-b-name">{a.name}</span>
                 <span class="sw-b-status">
                   <span class="st-work"><span class="sw-spin"></span>Patch preview</span>
-                  <span class="st-done">Example fix</span>
+                  <span class="st-done">Suggested fix</span>
                 </span>
               </div>
               <p class="sw-b-text">{a.finding}</p>
@@ -109,11 +108,11 @@ const agents = [
     <figcaption class="wb-caption wb-caption-default font-mono">
       <span>baseline</span>
       <span class="wb-caption-mid">performance</span>
-      <span>Example PR</span>
+      <span>seeded PR · demo</span>
     </figcaption>
     <figcaption class="wb-caption wb-caption-swarm font-mono">
-      <span>Example PR · 1 capture</span>
-      <button type="button" class="wb-replay" data-sw-playback>Pause demo</button>
+      <span>demo · seeded PR, real Journaly capture</span>
+      <button type="button" class="wb-replay" data-sw-playback>Replay</button>
     </figcaption>
   </figure>
 
@@ -134,7 +133,7 @@ const agents = [
 
   <ul class="wb-readout wb-readout-swarm" aria-label="Swarm checker findings">
     {agents.map((a) => (
-      <li data-sw-item={a.key} data-st="idle" style={`--c: ${a.color};`}>
+      <li data-sw-item={a.key} data-st="pinned" style={`--c: ${a.color};`}>
         <button type="button" class="ro-row">
           <span class="ro-avatar" aria-hidden="true">{a.name[0]}</span>
           <span class="ro-text">
@@ -144,7 +143,7 @@ const agents = [
                 <span class="st-idle">queued</span>
                 <span class="st-look">looking</span>
                 <span class="st-work">Patch preview</span>
-                <span class="st-done">Example fix</span>
+                <span class="st-done">Suggested fix</span>
               </span>
             </span>
             <span class="ro-finding">{a.finding}</span>
@@ -157,19 +156,27 @@ const agents = [
 
 <style>
   .wb {
+    --pw: 270px;
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "phone" "readout" "modes";
     justify-items: center;
-    gap: 1.75rem;
+    gap: 1.25rem;
   }
-  @media (min-width: 860px) {
+  .wb-phone-col { grid-area: phone; }
+  .wb-readout { grid-area: readout; }
+  .wb-modes { grid-area: modes; }
+  @media (min-width: 640px) {
     .wb {
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 3.5rem;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "phone ." "phone modes" "phone readout" "phone .";
+      grid-template-rows: 1fr auto auto 1fr;
+      justify-items: stretch;
+      align-items: start;
+      column-gap: 1.5rem;
+      row-gap: 1rem;
     }
-    .wb-modes { justify-self: end; }
-    .wb-readout { justify-self: start; }
+    .wb-modes { justify-self: start; }
   }
 
   /* Modes: horizontal segmented control on phones, vertical list on desktop */
@@ -181,6 +188,7 @@ const agents = [
     background-color: var(--well);
     border: 1px solid var(--border);
     max-width: 100%;
+    flex-wrap: wrap;
   }
   .wb-mode {
     display: flex;
@@ -189,7 +197,7 @@ const agents = [
     gap: 0.125rem;
     min-height: 2.75rem;
     justify-content: center;
-    padding: 0 0.75rem;
+    padding: 0 0.5rem;
     border-radius: 0.5rem;
     font-size: 0.8125rem;
     font-weight: 500;
@@ -197,32 +205,17 @@ const agents = [
     text-align: left;
   }
   .wb-mode-head { display: inline-flex; align-items: center; gap: 0.375rem; }
-  .wb-mode-badge {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 500;
-    line-height: 1;
-    padding: 0.15rem 0.35rem;
-    border-radius: 0.3rem;
-    border: 1px solid var(--border-strong);
-    color: var(--fg-muted);
-  }
   .wb-mode:hover { color: var(--fg); }
   .wb-mode[aria-selected="true"] {
     background-color: var(--surface);
     color: var(--fg);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border);
   }
-  .wb-mode-hint { display: none; font-size: 0.75rem; font-weight: 400; color: var(--fg-subtle); }
-  @media (min-width: 860px) {
-    .wb-modes { flex-direction: column; padding: 4px; width: 13.5rem; }
-    .wb-mode { padding: 0.625rem 0.875rem; }
-    .wb-mode-hint { display: block; }
-  }
+  .wb-mode-hint { display: none; }
 
   .wb-phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.875rem; }
   .wb-phone-stage { position: relative; }
-  .wb-phone { width: min(300px, 76vw); }
+  .wb-phone { width: min(var(--pw), 62vw); }
   .wb-screen { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   .wb-screen img { pointer-events: none; -webkit-user-drag: none; user-select: none; }
 
@@ -373,7 +366,8 @@ const agents = [
   }
   [data-st="comment"] .sw-bubble,
   [data-st="done"] .sw-bubble,
-  .sw-agent[data-focus] .sw-bubble { opacity: 1; transform: none; }
+  .sw-agent[data-focus] .sw-bubble,
+  .sw-agent[data-st="pinned"][data-sw="pixels"] .sw-bubble { opacity: 1; transform: none; }
   .sw-b-head { display: flex; align-items: center; gap: 0.3125rem; font-size: 10.5px; }
   .sw-avatar, .sw-pin {
     display: inline-grid;
@@ -458,7 +452,7 @@ const agents = [
     display: flex;
     justify-content: space-between;
     align-items: center;
-    width: min(300px, 76vw);
+    width: min(var(--pw), 62vw);
     padding-inline: 0.5rem;
     font-size: 0.6875rem;
     color: var(--fg-subtle);
@@ -495,9 +489,8 @@ const agents = [
     gap: 0.25rem;
     font-size: 0.875rem;
     color: var(--fg-muted);
-    width: min(300px, 76vw);
+    width: min(22rem, 100%);
   }
-  @media (min-width: 860px) { .wb-readout { width: 15rem; } }
   .wb-readout-swarm { display: none; }
   [data-mode="swarm"] .wb-readout-default { display: none; }
   [data-mode="swarm"] .wb-readout-swarm { display: grid; }
@@ -578,16 +571,13 @@ const agents = [
           timers.push(window.setTimeout(() => setState(k, st), 250 + i * 900 + t)),
         ),
       );
-      // Loop: hold the fixed screen ~1.5 s, then run again (tick waits while hidden or hovered).
-      timers.push(window.setTimeout(() => { due = true; tick(); }, 250 + (keys.length - 1) * 900 + 3900 + 1500));
     };
 
-    let due = true;
-    let visible = false;
+    // First paint is the finished review; play() only runs when the visitor asks for a replay.
+    let due = false;
     let hovering = false;
-    let paused = false;
     const tick = () => {
-      if (!due || paused || root.dataset.mode !== "swarm" || !visible || hovering || document.hidden) return;
+      if (!due || root.dataset.mode !== "swarm" || hovering || document.hidden) return;
       due = false;
       play();
     };
@@ -607,29 +597,10 @@ const agents = [
     }
     const playback = root.querySelector<HTMLButtonElement>("[data-sw-playback]")!;
     playback.addEventListener("click", () => {
-      paused = !paused;
-      playback.textContent = paused ? "Replay demo" : "Pause demo";
-      if (paused) finish();
-      else {
-        due = true;
-        tick();
-      }
-    });
-    if (reduce.matches) finish();
-    reduce.addEventListener("change", () => {
-      if (reduce.matches) finish();
-      else {
-        due = true;
-        tick();
-      }
-    });
-
-    // Run only while the phone is on screen and the tab is visible.
-    new IntersectionObserver((entries) => {
-      visible = entries.some((e) => e.isIntersecting);
+      due = true;
       tick();
-    }, { threshold: 0.75 }).observe(screen);
-    document.addEventListener("visibilitychange", tick);
+    });
+    reduce.addEventListener("change", () => reduce.matches && finish());
 
     // ---------- Slide / Diff / Mask ----------
     const setSplit = (pct: number) => {
@@ -665,10 +636,6 @@ const agents = [
         t.tabIndex = selected ? 0 : -1;
       });
       range.disabled = mode !== "slide";
-      if (mode === "swarm") {
-        due = true;
-        return tick();
-      }
       if (timers.length) finish();
       if (mode === "slide") sweepOnce();
     };
