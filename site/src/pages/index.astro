@@ -51,10 +51,48 @@ const outputLines = [
 const outputRows = outputLines.map((l): [string, string] => [l, l ? lineKind(l) : ""]);
 const outputCopy = outputLines.join("\n");
 
-const hosted = [
-  { name: "Hosted Free", price: "$0", unit: "/mo", facts: ["1 app, public repos", "14-day history", "PR comment with compare images"] },
-  { name: "Team", price: "$49", unit: "/mo", facts: ["Required PR check", "Teammates review and accept in the browser", "Private repos, 3 apps", "90-day history", "Shared verdict cache: unchanged screens are never re-reviewed", "Slack"] },
-  { name: "Pro", price: "$199", unit: "/mo", facts: ["Everything in Team", "Managed Mac + Android runners, 300 min", "Variant matrix: dark × large text × locales × devices", "Flake history + auto-quarantine", "Org style rules, SSO-lite", "1-year history"] },
+// One stroke icon per feature (24 px grid, drawn with currentColor), so every plan reads as a designed list.
+const icons: Record<string, string> = {
+  terminal: '<path d="m5 17 5-5-5-5"/><path d="M12 18h7"/>',
+  plug: '<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>',
+  swarm: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6"/><path d="M20.5 20a5.5 5.5 0 0 0-3.2-5"/>',
+  toggle: '<rect x="2.5" y="6.5" width="19" height="11" rx="5.5"/><circle cx="16" cy="12" r="2.5"/>',
+  image: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="9" cy="9" r="1.8"/><path d="m20.5 15-4.5-4.5L5.5 20.5"/>',
+  laptop: '<rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2.5 19h19"/>',
+  doc: '<path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5a13 13 0 0 1 0 17 13 13 0 0 1 0-17"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  comment: '<path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L3.5 20l1.4-4.9a8 8 0 1 1 15.6-3.6z"/>',
+  shield: '<path d="M12 3 5 6v5c0 4.4 2.9 8.1 7 10 4.1-1.9 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+  accept: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="m16 11 2 2 4-4"/>',
+  lock: '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  cache: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  hash: '<path d="M4.5 9h16M3.5 15h16M10.5 3.5l-2 17M15.5 3.5l-2 17"/>',
+  layers: '<path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/>',
+  runner: '<rect x="3.5" y="4" width="17" height="7" rx="1.5"/><rect x="3.5" y="13" width="17" height="7" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+  matrix: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/>',
+  pulse: '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',
+  ruler: '<path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/>',
+  key: '<circle cx="8" cy="15.5" r="4"/><path d="m11 12.5 9-9M17 6.5l2.5 2.5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+};
+type Fact = [icon: string, text: string];
+const local: Fact[] = [
+  ["terminal", "CLI and MCP server"], ["swarm", "Region swarm skill"], ["toggle", "YOLO and Review modes"],
+  ["image", "Annotated before → after images"], ["laptop", "Everything runs on your Mac"], ["doc", "Apache-2.0"],
+];
+// Yearly = 20% off, rounded to whole dollars (D22 prices).
+const hosted: { name: string; price: string; unit: string; year?: { price: string; billed: string }; facts: Fact[] }[] = [
+  { name: "Hosted Free", price: "$0", unit: "/mo", facts: [["globe", "1 app, public repos"], ["clock", "14-day history"], ["comment", "PR comment with compare images"]] },
+  { name: "Team", price: "$49", unit: "/mo", year: { price: "$39", billed: "billed $470/yr" }, facts: [["shield", "Required PR check"], ["accept", "Teammates review and accept in the browser"], ["lock", "Private repos, 3 apps"], ["clock", "90-day history"], ["cache", "Shared verdict cache: unchanged screens are never re-reviewed"], ["hash", "Slack"]] },
+  { name: "Pro", price: "$199", unit: "/mo", year: { price: "$159", billed: "billed $1,910/yr" }, facts: [["layers", "Everything in Team"], ["runner", "Managed Mac + Android runners, 300 min"], ["matrix", "Variant matrix: dark × large text × locales × devices"], ["pulse", "Flake history + auto-quarantine"], ["ruler", "Org style rules, SSO-lite"], ["calendar", "1-year history"]] },
+];
+
+// D24: three prototypes for one crowded settings row, in plain HTML like the file the agent writes.
+const choices = [
+  { k: "A", trade: "Reads at a glance; the row grows to two lines.", html: '<span class="ch-row"><span class="ch-ic"></span><span class="ch-t">Daily reminder<small>Weekdays at 8:00 AM</small></span><span class="ch-sw on"></span></span>' },
+  { k: "B", trade: "Stays one line; the weekday detail moves one tap deeper.", html: '<span class="ch-row"><span class="ch-ic"></span><span class="ch-t">Daily reminder</span><span class="ch-v">8:00 AM</span><span class="ch-sw on"></span></span>' },
+  { k: "C", trade: "Room for more settings; two rows instead of one.", html: '<span class="ch-sec">Reminders</span><span class="ch-row ch-row-2"><span class="ch-t">Daily</span><span class="ch-sw on"></span></span><span class="ch-row ch-row-2"><span class="ch-t">Time</span><span class="ch-v">8:00 AM ›</span></span>' },
 ];
 
 const stacks: { label: string; icon?: BrandName }[] = [
@@ -200,6 +238,40 @@ const stacks: { label: string; icon?: BrandName }[] = [
     </div>
   </section>
 
+  <!-- Design choices (D24): when a fix has more than one good answer, the agent shows tiny prototypes and waits -->
+  <section id="choices" class="section" style="border-top: 1px solid var(--border);">
+    <div class="wrap ch">
+      <div class="max-w-2xl">
+        <h2 class="h2">It asks before it redesigns.</h2>
+        <p class="lede mt-4">When a fix has more than one good answer, the agent builds two to four tiny HTML prototypes, writes one trade-off under each, and waits for your pick.</p>
+        <dl class="ch-modes">
+          <div><dt>Review mode</dt><dd>asks on every screen it walks.</dd></div>
+          <div><dt>YOLO</dt><dd>fixes the clear-cut items first, then asks once at the end.</dd></div>
+        </dl>
+      </div>
+
+      <form class="ch-stage well-stage" aria-label="Example: pick one of three prototypes for a crowded settings row">
+        <p class="ch-k">The row it flagged</p>
+        <div class="ch-row ch-row-bad" aria-hidden="true">
+          <span class="ch-ic"></span><span class="ch-t ch-cut">Daily reminder at 8:00 AM on weekdays</span><span class="ch-new">New</span><span class="ch-sw on"></span><span class="ch-chev">›</span>
+        </div>
+
+        <p class="ch-k ch-k2" id="ch-pick">Its three prototypes. Pick one:</p>
+        <div class="ch-opts" role="radiogroup" aria-labelledby="ch-pick">
+          {choices.map((c) => (
+            <label class="ch-opt">
+              <input type="radio" name="choice" value={c.k} class="sr-only" />
+              <span class="ch-head"><b>{c.k}</b><span class="ch-pick">Pick {c.k}</span></span>
+              <span class="ch-proto" aria-hidden="true" set:html={c.html} />
+              <span class="ch-trade">{c.trade}</span>
+            </label>
+          ))}
+        </div>
+        <p class="ch-status" role="status" aria-live="polite" data-wait="Waiting for your pick. Nothing is changed yet."></p>
+      </form>
+    </div>
+  </section>
+
   <!-- One-click setup -->
   <section id="setup" class="section" style="border-top: 1px solid var(--border);">
     <div class="wrap">
@@ -214,10 +286,16 @@ const stacks: { label: string; icon?: BrandName }[] = [
   <!-- Pricing -->
   <section id="pricing" class="section" style="border-top: 1px solid var(--border);">
     <div class="wrap">
-      <div class="max-w-2xl">
-        <h2 class="h2">Everything local is free. <span style="color: var(--fg-subtle);">Pay when a team needs it hosted.</span></h2>
+      <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-6">
+        <div class="max-w-2xl">
+          <h2 class="h2">Everything local is free. <span style="color: var(--fg-subtle);">Pay when a team needs it hosted.</span></h2>
+        </div>
+        <div class="bill" role="radiogroup" aria-label="Billing period">
+          <label class="bill-opt"><input type="radio" name="bill" value="monthly" checked class="sr-only" /><span>Monthly</span></label>
+          <label class="bill-opt"><input type="radio" name="bill" value="yearly" class="sr-only" /><span>Yearly</span><span class="bill-save">Save 20%</span></label>
+        </div>
       </div>
-      <div class="plans mt-10">
+      <div class="plans mt-8">
         <div class="plan plan-now">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-[14px] font-medium m-0">Local</h3>
@@ -227,13 +305,9 @@ const stacks: { label: string; icon?: BrandName }[] = [
             <span class="text-[2.25rem] font-semibold tracking-[-0.04em] leading-none tabular-nums">$0</span>
             <span class="text-[13px]" style="color: var(--fg-subtle);">forever</span>
           </p>
+          <p class="price-sub">&nbsp;</p>
           <ul class="facts">
-            <li>CLI and MCP server</li>
-            <li>Region swarm skill</li>
-            <li>YOLO and Review modes</li>
-            <li>Annotated before → after images</li>
-            <li>Everything runs on your Mac</li>
-            <li>Apache-2.0</li>
+            {local.map(([i, f]) => <li><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icons[i]} />{f}</li>)}
           </ul>
           <a href="#setup" class="btn-tactile mt-auto h-9 text-[13px] w-full">Install</a>
         </div>
@@ -242,13 +316,21 @@ const stacks: { label: string; icon?: BrandName }[] = [
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-[14px] font-medium m-0">{p.name}</h3>
             </div>
-            <p class="mt-5 mb-0 flex items-baseline gap-1">
-              <span class="text-[2.25rem] font-semibold tracking-[-0.04em] leading-none tabular-nums">{p.price}</span>
-              <span class="text-[13px]" style="color: var(--fg-subtle);">{p.unit}</span>
-            </p>
-            <p class="mt-2 mb-0"><span class="tag">hosted portal — coming soon</span></p>
+            {/* Both periods share one grid cell, so switching never moves anything */}
+            <div class="price">
+              {[["m", p.price, p.year ? "billed monthly" : "\u00a0"], ...(p.year ? [["y", p.year.price, p.year.billed]] : [])].map(([k, price, sub]) => (
+                <div class={p.year ? `price-${k}` : undefined}>
+                  <p class="mt-5 mb-0 flex items-baseline gap-1">
+                    <span class="text-[2.25rem] font-semibold tracking-[-0.04em] leading-none tabular-nums">{price}</span>
+                    <span class="text-[13px]" style="color: var(--fg-subtle);">{p.unit}</span>
+                  </p>
+                  <p class="price-sub">{sub}</p>
+                </div>
+              ))}
+            </div>
+            <p class="mt-3 mb-0"><span class="tag">hosted portal — coming soon</span></p>
             <ul class="facts">
-              {p.facts.map((f) => <li>{f}</li>)}
+              {p.facts.map(([i, f]) => <li><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icons[i]} />{f}</li>)}
             </ul>
             <a href="#waitlist" class="btn-outline mt-auto h-9 text-[13px] w-full">Become a design partner</a>
           </div>
@@ -429,11 +511,70 @@ const stacks: { label: string; icon?: BrandName }[] = [
     .plan + .plan { border-left: 1px solid var(--border); }
   }
   .plan-now { background-color: var(--surface-subtle); }
-  .facts { margin: 1.25rem 0 1.5rem; padding: 0; list-style: none; display: grid; gap: 0.375rem; font-size: 13.5px; color: var(--fg-muted); }
-  .facts li { padding-left: 1rem; position: relative; line-height: 1.4; }
-  .facts li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 99px; background-color: var(--border-strong); }
+  .facts { margin: 1.25rem 0 1.5rem; padding: 0; list-style: none; display: grid; gap: 0.5rem; font-size: 13.5px; color: var(--fg-muted); }
+  .facts li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: start; line-height: 1.4; }
+  .facts svg { width: 15px; height: 15px; margin-top: 0.1em; fill: none; stroke: var(--fg-subtle); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .price { display: grid; }
+  .price > * { grid-area: 1 / 1; }
+  .price-sub { margin: 0.375rem 0 0; font-size: 12.5px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+  .price-y { visibility: hidden; }
+  #pricing:has(input[value="yearly"]:checked) .price-m { visibility: hidden; }
+  #pricing:has(input[value="yearly"]:checked) .price-y { visibility: visible; }
+
+  /* Billing toggle: two native radios as a segmented control (arrow keys move between them); fixed sizes, no shift */
+  .bill { display: inline-flex; gap: 2px; padding: 3px; border-radius: 0.75rem; background-color: var(--well); border: 1px solid var(--border); }
+  .bill-opt { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 0.5rem; font-size: 13px; font-weight: 500; color: var(--fg-muted); cursor: pointer; }
+  .bill-opt:hover { color: var(--fg); }
+  .bill-opt:has(input:checked) { background-color: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border); }
+  .bill-opt:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .bill-save { padding: 0.125rem 0.45rem; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--diff-green); background-color: var(--diff-green-bg); border: 1px solid var(--diff-green-border); }
   .tag { font-family: var(--font-mono); font-size: 10.5px; padding: 0.125rem 0.4rem; border-radius: 999px; border: 1px dashed var(--border-strong); color: var(--fg-subtle); white-space: nowrap; }
   .tag-now { border-style: solid; color: var(--diff-green); background-color: var(--diff-green-bg); border-color: var(--diff-green-border); }
+
+  /* Design choices: copy left, the example right; options stack on phones */
+  .ch { display: grid; gap: 2.5rem; }
+  .ch-modes { margin: 1.5rem 0 0; display: grid; gap: 0.5rem; font-size: 14px; color: var(--fg-muted); }
+  .ch-modes div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.5rem; }
+  .ch-modes dt { font-weight: 600; color: var(--fg); }
+  .ch-modes dd { margin: 0; }
+  .ch-stage { margin: 0; padding: 1rem; border-radius: 1.25rem; display: grid; gap: 0.75rem; }
+  @media (min-width: 640px) { .ch-stage { padding: 1.5rem; } }
+  .ch-k { margin: 0; padding: 0; font-size: 12.5px; color: var(--fg-subtle); }
+  .ch-k2 { margin-top: 0.5rem; }
+  .ch-opts { display: grid; gap: 0.625rem; }
+  @media (min-width: 640px) { .ch-opts { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ch-proto { min-height: 5.25rem; } }
+  .ch-opt { display: flex; flex-direction: column; gap: 0.625rem; padding: 0.75rem; border-radius: 0.875rem; background-color: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm); cursor: pointer; transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
+  .ch-opt:hover { border-color: var(--border-strong); }
+  .ch-opt:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .ch-opt:has(input:checked) { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+  .ch-opts:has(input:checked) .ch-opt:not(:has(input:checked)) { opacity: 0.55; }
+  .ch-head { display: flex; align-items: center; justify-content: space-between; }
+  .ch-head b { display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 999px; background-color: var(--well); font: 600 11.5px/1 var(--font-mono); color: var(--fg); }
+  .ch-opt:has(input:checked) .ch-head b { background-color: var(--fg); color: var(--bg); }
+  .ch-pick { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.625rem; border-radius: 999px; border: 1px solid var(--border-strong); font-size: 12px; color: var(--fg-muted); }
+  .ch-opt:has(input:checked) .ch-pick { border-color: var(--diff-green-border); background-color: var(--diff-green-bg); color: var(--diff-green); }
+  .ch-proto { display: grid; gap: 0.25rem; align-content: center; padding: 0.5rem; border-radius: 0.625rem; background-color: var(--bg-subtle); }
+  .ch-trade { font-size: 12.5px; line-height: 1.4; color: var(--fg-muted); }
+  .ch-status { margin: 0.25rem 0 0; min-height: 1.5rem; font-size: 13.5px; color: var(--fg-muted); }
+  .ch-status:empty::before { content: attr(data-wait); color: var(--fg-subtle); }
+  .ch-status b { color: var(--diff-green); font-weight: 600; }
+
+  /* The tiny prototypes: a settings row in plain HTML/CSS */
+  .ch :global(.ch-row) { display: flex; align-items: center; gap: 0.5rem; min-width: 0; white-space: nowrap; padding: 0.5rem 0.625rem; border-radius: 0.5rem; background-color: var(--surface); border: 1px solid var(--border); font-size: 12.5px; color: var(--fg); }
+  .ch-row-bad { gap: 0.25rem; padding-inline: 0.375rem; box-shadow: 0 0 0 1.5px #f0a020; max-width: 22rem; }
+  .ch :global(.ch-row-2) { padding-block: 0.375rem; }
+  .ch :global(.ch-ic) { flex: none; width: 1.125rem; height: 1.125rem; border-radius: 0.3rem; background-color: #4f46e5; }
+  .ch :global(.ch-t) { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 500; overflow: hidden; }
+  .ch :global(.ch-t small) { font-size: 11px; font-weight: 400; color: var(--fg-subtle); }
+  .ch-cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .ch-new { flex: none; padding: 0 0.3rem; border-radius: 999px; background-color: #e5484d; color: #fff; font-size: 10px; font-weight: 600; line-height: 1.5; }
+  .ch :global(.ch-v) { flex: none; font-size: 12px; color: var(--fg-subtle); }
+  .ch :global(.ch-sw) { flex: none; position: relative; width: 1.75rem; height: 1rem; border-radius: 999px; background-color: var(--border-strong); }
+  .ch :global(.ch-sw)::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+  .ch :global(.ch-sw.on) { background-color: #30a46c; }
+  .ch :global(.ch-sw.on)::after { left: auto; right: 2px; }
+  .ch-chev { flex: none; color: var(--fg-subtle); }
+  .ch :global(.ch-sec) { padding: 0 0.25rem; font-size: 10.5px; color: var(--fg-subtle); }
 
   .stack-pill {
     display: inline-flex;
@@ -478,6 +619,18 @@ const stacks: { label: string; icon?: BrandName }[] = [
   .field input::placeholder { color: var(--fg-subtle); }
   .field input:focus-visible { outline: none; }
 </style>
+
+<script>
+  // Design choices example: picking an option tells you what the agent does next.
+  for (const form of document.querySelectorAll<HTMLFormElement>(".ch-stage")) {
+    const status = form.querySelector(".ch-status")!;
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("change", (e) => {
+      const k = (e.target as HTMLInputElement).value;
+      status.innerHTML = `<b>Agent continues with ${k}.</b> It builds that option, recaptures the screen and shows you the compare image.`;
+    });
+  }
+</script>
 
 <script>
   // Waitlist -> PostHog's capture endpoint, one event per submit. Submitting the form is consent for this purpose,

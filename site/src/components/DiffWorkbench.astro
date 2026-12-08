@@ -65,6 +65,30 @@ const spans: Span[] = [...new Set([...B.keys(), ...A.keys()])].flatMap((id): Spa
 const box = (r: number[]) => `--x:${r[0]};--y:${r[1]};--w:${r[2]};--h:${r[3]};`;
 // Findings on the same rect (one control, two checks) put their badges side by side.
 const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join() === f.r.join()).length);
+
+// The swarm: one agent per region concern (D21, docs/05-spec.md §3.5), each taking the findings its checks produce.
+// `pixel` has no review finding; it closes the run by confirming the changed regions of the real pixel diff.
+const agents: Record<string, { c: string; fg: string; park: [number, number] }> = {
+  top: { c: "#7c3aed", fg: "#fff", park: [80, 12] },
+  overflow: { c: "#2563eb", fg: "#fff", park: [80, 34] },
+  slop: { c: "#f0a020", fg: "#231600", park: [12, 70] },
+  bottom: { c: "#0f7d70", fg: "#fff", park: [74, 166] },
+  pixel: { c: "#d1343a", fg: "#fff", park: [18, 196] },
+};
+const concernOf = (f: (typeof findings)[number]) =>
+  f.check === verdict[2] ? verdict[2] // a cached swarm verdict names its concern
+  : f.check === "clipped" || f.check === "layout" || (f.check === "a11y" && /truncated/.test(f.note)) ? "overflow"
+  : f.check === "insets" || f.check === "overlap" ? (f.r[1] < 50 ? "top" : "bottom")
+  : "slop";
+const H = SCREEN.h / SCREEN.w; // screen height in cqw per %
+const r1 = (n: number) => Math.round(n * 10) / 10;
+// Where each agent's pointer lands: low on the middle of its rect, kept on the screen; a second agent on the same rect sits beside it.
+const aim = findings.map((f, i) => {
+  const [x, y, w, h] = f.r;
+  return { a: concernOf(f), cx: r1(Math.min(x + w / 2 + nth[i] * 9, 90)), cy: r1(Math.min(y + h * 0.62, 94) * H) };
+});
+const crew = [...new Set([...aim.map((t) => t.a), "pixel"])];
+const ac = (a: string) => `--ac:${agents[a].c};--af:${agents[a].fg};`;
 ---
 
 <div class="wb" data-wb data-mode="review" style="--split: 50%;">
@@ -76,7 +100,7 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
 
   <figure class="wb-phone-col">
     <div class="phone wb-phone">
-      <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="A sloppy mobile screen with numbered findings, fixed one finding at a time">
+      <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="A sloppy mobile screen. Region agents select each finding and fix it in place, then the clean screen shows alone">
         <div class="ms ms-before" aria-hidden="true">
           {spans.map((s) => <span class={s.cls} style={s.style} data-f={s.f}>{s.t}</span>)}
         </div>
@@ -85,16 +109,24 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
         </div>
         <div class="ann ann-before" aria-hidden="true">
           {findings.map((f, i) => (
-            <span class={`fd fd-${f.sev}`} data-f={i} data-on style={`${box(f.r)}--k:${nth[i]};`}><i><b>{i + 1}</b><b>✓</b></i></span>
+            <span class={`fd fd-${f.sev}`} data-f={i} data-a={aim[i].a} data-cx={aim[i].cx} data-cy={aim[i].cy} style={`${box(f.r)}--k:${nth[i]};${ac(aim[i].a)}`}><i><b>{i + 1}</b><b>✓</b></i></span>
           ))}
         </div>
         <div class="ann ann-after" aria-hidden="true">
           {findings.map((f, i) => (
-            <span class="fd" data-on data-done style={`${box(f.r)}--k:${nth[i]};`}><i><b>{i + 1}</b><b>✓</b></i></span>
+            <span class="fd" data-on data-done style={`${box(f.r)}--k:${nth[i]};${ac(aim[i].a)}`}><i><b>{i + 1}</b><b>✓</b></i></span>
           ))}
         </div>
         <div class="ann ann-diff" aria-hidden="true">
           {regions.map((r) => <span class="df" style={box(r)}></span>)}
+        </div>
+        <div class="crs" aria-hidden="true">
+          {crew.map((a) => (
+            <span class="cr" data-a={a} data-flip={agents[a].park[0] > 60 ? "" : undefined} style={`${ac(a)}--cx:${agents[a].park[0]};--cy:${agents[a].park[1]};`}>
+              <svg viewBox="0 0 16 16"><path d="M2 1.5 14.2 6.8 8.4 8.5 6.6 14.4Z" /></svg>
+              <b>{a}</b>
+            </span>
+          ))}
         </div>
         <input class="wb-range" type="range" min="6" max="94" value="50" aria-label="Scrub between before and after" disabled />
         <div class="wb-handle" aria-hidden="true"><span class="wb-knob"></span></div>
@@ -111,7 +143,7 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
       <p class="ro-head font-mono"><span>{staged.review.text.split("\n")[0].split(",")[0]} · {staged.review.findings.length} findings</span></p>
       <ol class="ro-list" aria-label="Findings">
         {findings.map((f, i) => (
-          <li class={`ro ro-${f.sev}`} data-st="found" data-i={i}>
+          <li class={`ro ro-${f.sev}`} data-st="queued" data-i={i} style={ac(aim[i].a)}>
             <span class="ro-n"><b>{i + 1}</b><b>✓</b></span>
             <span class="ro-t"><b>{f.check}</b> {f.note}</span>
             <span class="ro-s"></span>
@@ -227,11 +259,12 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
   /* Skip lands on the hero before the hero is fixed: it turns light only as it arrives */
   .ms:not(:has(> .m-hero[data-done])) .m-skip[data-done] { color: #fff; transition: transform 0.5s var(--spring), color 0.25s ease 0.35s; }
 
-  /* Annotations in the style of `screen kind: compare`: numbered circle + outline, and a green check once fixed */
+  /* Annotations in the style of `screen kind: compare`, in the colour of the agent that selected them: numbered
+     circle + outline, and a green check once fixed */
   .fd, .df { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); }
-  .fd { --c: #f5a524; border: 0.5cqw solid var(--c); border-radius: 2.2cqw; opacity: 0; transition: opacity 0.25s ease, border-color 0.3s ease; }
-  .fd-suggest { --c: #0090ff; border-style: dashed; }
-  .fd[data-on] { opacity: 1; }
+  .fd { --c: var(--ac); border: 0.5cqw solid var(--c); border-radius: 2.2cqw; opacity: 0; transform: scale(1.04); transition: opacity 0.25s ease, transform 0.4s var(--fade), border-color 0.3s ease; }
+  .fd-suggest { border-style: dashed; }
+  .fd[data-on] { opacity: 1; transform: none; }
   .fd[data-done] { border-color: transparent; }
   .fd i {
     position: absolute;
@@ -241,23 +274,39 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
     height: 5cqw;
     border-radius: 999px;
     background: var(--c);
-    color: #fff;
+    color: var(--af);
     font: 700 3cqw/1 var(--font-sans);
     font-style: normal;
     font-variant-numeric: tabular-nums;
     box-shadow: 0 0 0 0.5cqw #fff;
     transition: background-color 0.3s ease;
   }
-  .fd[data-done] i { background: #30a46c; }
+  .fd[data-done] i { background: #30a46c; color: #fff; }
   .fd i b { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 0.2s ease, transform 0.36s var(--spring); }
   .fd i b:last-child, .fd[data-done] i b:first-child { opacity: 0; transform: scale(0.4); }
   .fd[data-done] i b:last-child { opacity: 1; transform: none; }
   .ann-after { display: none; }
   .ann-diff { opacity: 0; }
   .df { background: rgba(229, 72, 77, 0.28); border: 0.4cqw solid #e5484d; border-radius: 2cqw; }
-  /* Between loops the finished screen fades out, resets unseen, and fades back in as the before */
-  .wb[data-fade] .ms-before, .wb[data-fade] .ann-before, .wb[data-clean] .ann-before { opacity: 0; }
-  .ann-before { transition: opacity 0.5s ease; }
+  /* The pixel agent closes the run: the diff's changed regions as dashed outlines over the fixed screen */
+  [data-mode="review"] .df { background: transparent; border: 0.4cqw dashed #d1343a; }
+  [data-mode="review"][data-px] .ann-diff { opacity: 1; }
+
+  /* Agent cursors: arrow + name pill, like a multiplayer canvas. Only transform and opacity move. */
+  .crs { opacity: 0; transition: opacity 0.35s ease; }
+  [data-mode="review"][data-agents] .crs { opacity: 1; }
+  .cr { position: absolute; left: 0; top: 0; transform: translate(calc(var(--cx) * 1cqw), calc(var(--cy) * 1cqw)); transition: transform 0.6s var(--fade); }
+  .cr svg { position: absolute; left: -0.5cqw; top: -0.4cqw; width: 6.4cqw; height: 6.4cqw; overflow: visible; filter: drop-shadow(0 0.4cqw 0.8cqw rgba(17, 17, 40, 0.28)); transition: transform 0.18s ease; transform-origin: 10% 10%; }
+  .cr path { fill: var(--ac); stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; }
+  .cr[data-press] svg { transform: scale(0.82); }
+  .cr b { position: absolute; left: 4.8cqw; top: 5.2cqw; padding: 0.9cqw 2.4cqw; border-radius: 999px; background: var(--ac); color: var(--af); font: 600 3.7cqw/1.15 var(--font-sans); white-space: nowrap; box-shadow: 0 0 0 0.35cqw #fff, 0 0.6cqw 1.6cqw rgba(17, 17, 40, 0.2); transition: transform 0.35s var(--fade); }
+  .cr[data-flip] b { transform: translateX(calc(-100% - 7.5cqw)); }
+
+  /* Between loops the finished screen fades out, resets unseen, and fades back in as the before.
+     When every part is fixed all overlays leave together, so the clean after shows alone. */
+  .wb[data-fade] .ms-before, .wb[data-fade] .ann-before, .wb[data-clean] .ann-before,
+  .wb[data-clean] .crs, .wb[data-mode="review"][data-clean] .ann-diff { opacity: 0; }
+  .ann-before, .ann-diff { transition: opacity 0.4s ease; }
 
   .wb-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
   .wb-handle { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 12px rgba(0, 0, 0, 0.18); pointer-events: none; display: none; }
@@ -285,8 +334,7 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
   .wb-note { margin: 0; padding: 0.5rem 0.625rem; font-size: 13px; line-height: 1.5; color: var(--fg-muted); }
   .ro-list { list-style: none; margin: 0; padding: 0; }
   .ro { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) 3rem; align-items: center; gap: 0.5rem; height: 3.25rem; padding-inline: 0.625rem; border-radius: 0.5rem; transition: opacity 0.25s ease, background-color 0.25s ease; }
-  .ro-n { position: relative; width: 1.125rem; height: 1.125rem; border-radius: 999px; background: #f5a524; color: #fff; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color 0.3s ease; }
-  .ro-suggest .ro-n { background: #0090ff; }
+  .ro-n { position: relative; width: 1.125rem; height: 1.125rem; border-radius: 999px; background: var(--ac); color: var(--af); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color 0.3s ease; }
   .ro-n b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; transition: opacity 0.2s ease, transform 0.36s var(--spring); }
   .ro-n b:last-child { opacity: 0; transform: scale(0.4); }
   .ro-t { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 12.5px; line-height: 1.3; color: var(--fg-muted); overflow-wrap: anywhere; }
@@ -298,7 +346,7 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
   .ro[data-st="running"] .ro-s::before { content: "looking"; }
   .ro[data-st="found"] .ro-s::before { content: "found"; }
   .ro[data-st="done"] .ro-s::before { content: "fixed"; color: var(--diff-green); }
-  .ro[data-st="done"] .ro-n { background: #30a46c; }
+  .ro[data-st="done"] .ro-n { background: #30a46c; color: #fff; }
   .ro[data-st="done"] .ro-n b:first-child { opacity: 0; transform: scale(0.4); }
   .ro[data-st="done"] .ro-n b:last-child { opacity: 1; transform: none; }
 </style>
@@ -311,6 +359,8 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
     const fds = [...root.querySelectorAll<HTMLElement>(".ann-before .fd")];
     const rows = [...root.querySelectorAll<HTMLElement>(".ro")];
     const N = rows.length;
+    const cursors = new Map([...root.querySelectorAll<HTMLElement>(".cr")].map((c) => [c.dataset.a!, c]));
+    const parked = new Map([...cursors].map(([a, c]) => [a, [c.style.getPropertyValue("--cx"), c.style.getPropertyValue("--cy")]]));
     // What lands with fix i: the screen elements it repairs and its badge.
     const fixes = rows.map((_, i) => [...root.querySelectorAll<HTMLElement>(`.ms-before [data-f~="${i}"], .ann-before [data-f~="${i}"]`)]);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -320,9 +370,18 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
       fixes[i].forEach((el) => flag(el, "data-done", on));
       if (on) rows[i].dataset.st = "done";
     };
+    // Agents point with a CSS transform; the name pill flips left near the right edge.
+    const point = (a: string, cx: string, cy: string) => {
+      const c = cursors.get(a)!;
+      c.style.setProperty("--cx", cx);
+      c.style.setProperty("--cy", cy);
+      flag(c, "data-flip", Number(cx) > 60);
+    };
     // Only attributes change, never the DOM, so nothing can reflow while it plays.
     const frame = (found: boolean, fixed: boolean) => {
-      delete root.dataset.clean;
+      for (const k of ["clean", "agents", "px"]) delete root.dataset[k];
+      parked.forEach(([cx, cy], a) => point(a, cx, cy));
+      cursors.forEach((c) => flag(c, "data-press", false));
       for (let i = 0; i < N; i++) fix(i, fixed);
       fds.forEach((el) => flag(el, "data-on", found || fixed));
       rows.forEach((r) => (r.dataset.st = fixed ? "done" : found ? "found" : "queued"));
@@ -361,30 +420,45 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
       schedule();
     };
 
-    // play -> hold the finished after ~2.5 s -> fade back to the before -> play again
-    const cycle = (fromFound: boolean): Step[] => {
-      const s: Step[] = [];
-      if (fromFound) s.push([0, () => quiet(() => frame(true, false))]);
-      else {
-        s.push([0, () => (root.dataset.fade = "")]);
-        s.push([420, () => {
-          quiet(() => frame(false, false));
-          delete root.dataset.fade;
+    // The swarm, in finding order: the finding's agent glides to it, selects it (outline + number), then the fix
+    // lands in place. The next agent sets off while the previous fix is still landing. Then the pixel agent confirms
+    // the changed regions, every overlay leaves, the clean after holds alone for 1.2 s, and it fades back to the before.
+    const cycle = (first: boolean): Step[] => {
+      const at: [number, () => void][] = [];
+      const T0 = first ? 0 : 420;
+      if (!first) at.push([0, () => (root.dataset.fade = "")]);
+      at.push([T0, () => {
+        quiet(() => frame(false, false));
+        delete root.dataset.fade;
+      }]);
+      at.push([T0 + 500, () => (root.dataset.agents = "")]);
+      const GAP = 720, SELECT = 560, LAND = 460;
+      let t = T0 + 900;
+      fds.forEach((fd, i) => {
+        const a = fd.dataset.a!;
+        const c = cursors.get(a)!;
+        at.push([t + i * GAP, () => {
+          point(a, fd.dataset.cx!, fd.dataset.cy!);
+          rows[i].dataset.st = "running";
         }]);
-        for (let i = 0; i < N; i++) {
-          s.push([i ? 120 : 700, () => (rows[i].dataset.st = "running")]);
-          s.push([200, () => {
-            rows[i].dataset.st = "found";
-            flag(fds[i], "data-on", true);
-          }]);
-        }
-      }
-      // Fixes land one by one, in finding order, ~250 ms apart.
-      for (let i = 0; i < N; i++) s.push([i ? 250 : fromFound ? 1600 : 1200, () => fix(i, true)]);
-      // Hold the finished after ~2.5 s; the checks clear part way so the clean screen has the last look.
-      s.push([1300, () => (root.dataset.clean = "")]);
-      s.push([1800, () => (looping && !reduce.matches ? start(cycle(false)) : undefined)]);
-      return s;
+        at.push([t + i * GAP + SELECT, () => {
+          flag(c, "data-press", true);
+          flag(fd, "data-on", true);
+          rows[i].dataset.st = "found";
+        }]);
+        at.push([t + i * GAP + SELECT + LAND, () => {
+          flag(c, "data-press", false);
+          fix(i, true);
+        }]);
+      });
+      t += (N - 1) * GAP + SELECT + LAND;
+      at.push([t + 150, () => point("pixel", "50", "104")]);
+      at.push([t + 700, () => (root.dataset.px = "")]);
+      // Everything leaves together (0.4 s fade), then the clean after holds alone for 1.2 s.
+      at.push([t + 1700, () => (root.dataset.clean = "")]);
+      at.push([t + 1700 + 400 + 1200, () => (looping && !reduce.matches ? start(cycle(false)) : undefined)]);
+      at.sort((x, y) => x[0] - y[0]);
+      return at.map(([when, fn], k): Step => [when - (k ? at[k - 1][0] : 0), fn]);
     };
     const finished = () => {
       pause();
@@ -410,7 +484,7 @@ const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join()
       range.disabled = mode !== "slide";
       pause();
       delete root.dataset.fade;
-      if (mode === "review") reduce.matches ? finished() : start(cycle(true));
+      if (mode === "review") reduce.matches ? finished() : start(cycle(false));
       else quiet(() => frame(true, false));
     };
     tabs.forEach((t, i) => {

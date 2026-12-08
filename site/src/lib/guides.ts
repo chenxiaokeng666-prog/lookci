@@ -106,7 +106,7 @@ export const guides: Guide[] = [
       },
       {
         h: "Modes",
-        p: "YOLO is the default: the agent fixes every finding and re-reviews, up to 3 loops. Review mode, set with mode: review in lookci.yml, walks one screen at a time and lets you pick which numbered finding to fix.",
+        p: "YOLO is the default: the agent fixes every finding and re-reviews, up to 3 loops. Review mode, set with mode: review in lookci.yml, walks one screen at a time and lets you pick which numbered finding to fix. When a fix has more than one reasonable look, the agent shows 2–4 small HTML prototypes (A–D, one trade-off each) and waits for your pick: per screen in Review mode, in one round at the end in YOLO.",
       },
       {
         h: "If the client cannot find lookci",

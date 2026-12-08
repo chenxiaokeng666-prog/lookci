@@ -55,6 +55,15 @@ export const modes = [
 export const modeNote =
   "Set mode in lookci.yml or pass it to the swarm skill. In both modes the agent never moves a baseline and ends by telling you to run lookci accept. Taste findings (severity suggest) never block and are not auto-fixed; put brand choices in style.allow.";
 
+// D24, mirrored from skills/lookci/SKILL.md "Design choices".
+export const designChoices = {
+  what: "When a fix has more than one reasonable answer (layout, spacing, colour, component, copy tone, any suggest item), the agent never picks silently. It writes one self-contained HTML file with 2–4 options labelled A–D in plain HTML and inline CSS, a one-line trade-off under each, shows it, and asks which to use. It implements only your pick, then continues.",
+  when: [
+    ["Review mode", "asks per screen, as it walks each one."],
+    ["YOLO", "fixes the unambiguous items first, then asks about every design choice in one round at the end."],
+  ] as [string, string][],
+};
+
 export type Status = "verified" | "built" | "next";
 export const rules: { n: string; name: string; how: string; status: Status }[] = [
   { n: "01", name: "Status bar", how: "--time 9:41", status: "verified" },
