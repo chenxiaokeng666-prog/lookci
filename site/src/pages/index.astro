@@ -1,24 +1,19 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import DiffWorkbench from "../components/DiffWorkbench.astro";
+import AgentSetup from "../components/AgentSetup.astro";
 import BrandMark, { type BrandName } from "../components/BrandMark.astro";
 import CodeBlock from "../components/docs/CodeBlock.astro";
+import { CANONICAL, DESIGN_PARTNER_ISSUE, INSTALL, SETUP_PROMPT } from "../lib/setup";
+import staged from "../lib/staged-review.json";
 import { withBase } from "../lib/url";
 
-const waitlistUrl = import.meta.env.PUBLIC_WAITLIST_URL ?? "";
-
-// S1 spike, docs/02-decision-log.md D15
+// Real facts: S1 spike (docs/02-decision-log.md D15) and the 11 review checks (docs/05-spec.md §3.5).
 const proof = [
-  { value: "35.2 s", label: "5 screens + a11y trees", note: "vs 44.1 s plain maestro test" },
-  { value: "121 ms", label: "per accessibility tree", note: "vs 13.2 s via CLI" },
-  { value: "0", label: "changed pixels", note: "one masked 5-screen re-run" },
-  { value: "$0", label: "self-hosted", note: "Apache-2.0, forever" },
-];
-
-const screens = [
-  { name: "performance", changed: true },
-  { name: "ask", changed: false },
-  { name: "trade", changed: false },
+  { value: "35 s", label: "5 screens, pixels + a11y trees", note: "vs 44 s for plain maestro test" },
+  { value: "11", label: "deterministic checks per screen", note: "a11y, copy, layout, contrast, insets…" },
+  { value: "0", label: "changed pixels on a re-run", note: "5 screens, masked (S1)" },
+  { value: "$0", label: "local, Apache-2.0", note: "uses your Maestro flows as they are" },
 ];
 
 const pinned = [
@@ -33,25 +28,33 @@ const pinned = [
 ];
 
 const tools = [
-  { name: "capture", does: "run flows" },
-  { name: "diff", does: "pixel + a11y" },
-  { name: "screen", does: "fetch PNG / tree" },
-  { name: "audit", does: "labels, targets" },
-  { name: "review", does: "4 checks, rects" },
-  { name: "explain_intent", does: "leave a note" },
+  { key: "capture", name: "capture", does: "run flows, store PNG + tree" },
+  { key: "screen", name: "screen", does: "fetch PNG, tree, annotated, compare" },
+  { key: "diff", name: "diff", does: "pixel + a11y vs baseline" },
+  { key: "review", name: "review", does: "11 checks, rects in pt" },
+  { key: "audit", name: "audit", does: "labels, 44 pt targets, truncation" },
+  { key: "explain", name: "explain_intent", does: "leave a note for the reviewer" },
 ];
 
-const clients: { key: string; label: string; icon: BrandName; file: string; code: string }[] = [
-  { key: "claude", label: "Claude Code", icon: "claude", file: "terminal", code: "claude mcp add lookci -- lookci mcp" },
-  { key: "codex", label: "Codex", icon: "openai", file: "~/.codex/config.toml", code: `[mcp_servers.lookci]\ncommand = "lookci"\nargs = ["mcp"]` },
-  { key: "antigravity", label: "Antigravity", icon: "gemini", file: "mcp_config.json", code: `{\n  "mcpServers": {\n    "lookci": { "command": "lookci", "args": ["mcp"] }\n  }\n}` },
+// The text and images below are produced by lookci's own code (formatReview, formatDiff, annotate/compare) from the
+// staged screen in the hero. Regenerate with `node site/scripts/staged-review.ts`.
+const lineKind = (l: string) =>
+  l.startsWith("$") ? "cmd"
+  : /^\S+\s+warn\s/.test(l) || /\bCHANGED\b/.test(l) || l.startsWith("  ~") ? "amb"
+  : /^\d+ checks?, 0 findings/.test(l) ? "grn"
+  : "mut";
+const outputLines = [
+  "$ lookci review", ...staged.review.text.split("\n"), "",
+  "$ lookci review", ...staged.reviewAfter.text.split("\n"), "",
+  "$ lookci diff", ...staged.diff.text.split("\n"),
 ];
+const outputRows = outputLines.map((l): [string, string] => [l, l ? lineKind(l) : ""]);
+const outputCopy = outputLines.join("\n");
 
-const plans = [
-  { name: "OSS", price: "$0", unit: "forever", facts: ["CLI, diff, MCP", "Apache-2.0"], cta: "Docs", href: withBase("/docs/") },
-  { name: "Free", price: "$0", unit: "/mo", facts: ["1 app, public repos", "14-day history"], cta: "Join", href: "#waitlist" },
-  { name: "Team", price: "$49", unit: "/mo", facts: ["3 apps, unlimited screens", "Required PR check"], cta: "Join", href: "#waitlist", featured: true },
-  { name: "Pro", price: "$199", unit: "/mo", facts: ["300 managed min", "then $0.15/min"], cta: "Join", href: "#waitlist" },
+const hosted = [
+  { name: "Hosted Free", price: "$0", unit: "/mo", facts: ["1 app, public repos", "14-day history", "PR comment with compare images"] },
+  { name: "Team", price: "$49", unit: "/mo", facts: ["Required PR check", "Teammates review and accept in the browser", "Private repos, 3 apps", "90-day history", "Shared verdict cache: unchanged screens are never re-reviewed", "Slack"] },
+  { name: "Pro", price: "$199", unit: "/mo", facts: ["Everything in Team", "Managed Mac + Android runners, 300 min", "Variant matrix: dark × large text × locales × devices", "Flake history + auto-quarantine", "Org style rules, SSO-lite", "1-year history"] },
 ];
 
 const stacks: { label: string; icon?: BrandName }[] = [
@@ -63,33 +66,39 @@ const stacks: { label: string; icon?: BrandName }[] = [
 ---
 
 <BaseLayout activeNav="home">
-  <!-- Hero -->
-  <section class="wrap pt-10 sm:pt-12 pb-16 sm:pb-24">
-    <div class="max-w-3xl mx-auto text-center">
-      <h1 class="text-[2.5rem] sm:text-6xl font-semibold tracking-[-0.045em] leading-[1.02] text-balance">
-        Visual review for real mobile screens.
-        <span style="color: var(--fg-subtle);">Agents check first.</span>
-      </h1>
-      <p class="lede mt-5 max-w-xl mx-auto">
-        Pixel and accessibility diffs from the Maestro flows you already run.
-      </p>
-      <div class="mt-7 flex flex-wrap items-center justify-center gap-2.5">
-        <a href="#waitlist" class="btn-tactile h-11 px-5 text-[14px]">Join design partners</a>
-        <a href={withBase("/docs/")} class="btn-outline h-11 px-5 text-[14px]">Read the docs</a>
+  <!-- Hero: the payoff (changed regions + findings) sits above the fold -->
+  <section class="wrap pt-8 sm:pt-12 pb-14 sm:pb-20">
+    <div class="hero">
+      <div class="hero-copy">
+        <h1 class="text-[2.25rem] sm:text-[2.75rem] lg:text-[3rem] font-semibold tracking-[-0.045em] leading-[1.04] text-balance">
+          Visual review for real mobile screens.
+          <span style="color: var(--fg-subtle);">Agents check first.</span>
+        </h1>
+        <p class="lede mt-4 max-w-md">{CANONICAL}</p>
+        <div class="mt-6 flex flex-wrap items-center gap-2.5">
+          <button type="button" data-copy={SETUP_PROMPT} class="btn-tactile h-11 px-5 text-[14px]">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h12v12H8zM16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+            <span data-copy-label>Copy setup prompt</span>
+          </button>
+          <a href={withBase("/docs/")} class="btn-outline h-11 px-5 text-[14px]">Read the docs</a>
+        </div>
+        <div class="hero-install" data-hero-install>
+          <code class="font-mono text-[13px]">{INSTALL}</code>
+          <button type="button" data-copy={INSTALL} class="hero-copy-btn" aria-label="Copy install command"><span data-copy-label>Copy</span></button>
+        </div>
       </div>
-    </div>
-
-    <div class="mt-10 sm:mt-12">
-      <DiffWorkbench />
+      <div class="hero-visual">
+        <DiffWorkbench />
+      </div>
     </div>
   </section>
 
   <!-- Proof -->
-  <section aria-label="Spike S1 results" style="border-block: 1px solid var(--border);">
+  <section aria-label="Results" style="border-block: 1px solid var(--border);">
     <div class="wrap">
       <dl class="grid grid-cols-2 lg:grid-cols-4">
         {proof.map((p, i) => (
-          <div class={`proof py-8 sm:py-10 ${i % 2 ? "pl-5 sm:pl-8" : "pr-5"} ${i > 0 ? "lg:pl-8" : ""}`} data-i={i}>
+          <div class={`proof py-7 sm:py-9 ${i % 2 ? "pl-5 sm:pl-8" : "pr-5"} ${i > 0 ? "lg:pl-8" : ""}`} data-i={i}>
             <dt class="sr-only">{p.label}</dt>
             <dd class="m-0">
               <div class="text-[2rem] sm:text-[2.5rem] font-semibold tracking-[-0.04em] leading-none tabular-nums">{p.value}</div>
@@ -102,98 +111,103 @@ const stacks: { label: string; icon?: BrandName }[] = [
     </div>
   </section>
 
+  <!-- Real output -->
+  <section id="output" class="section">
+    <div class="wrap">
+      <div class="max-w-2xl">
+        <h2 class="h2">The text your agent reads. <span style="color: var(--fg-subtle);">The image you check.</span></h2>
+        <p class="lede mt-4">Semantic lines first, then findings with their rect in points. The same findings come back as numbered circles on the screen.</p>
+      </div>
+
+      <div class="mt-10 grid gap-6">
+        <CodeBlock title="What a lookci review looks like" copy={outputCopy}>
+          {outputRows.map(([t, k]) => <span class={"o-" + k}>{t + "\n"}</span>)}
+        </CodeBlock>
+
+        <figure class="m-0 well-stage rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-5 md:flex-row md:gap-10">
+          <div class="flex items-start justify-center gap-3 sm:gap-5">
+            <div class="flex flex-col items-center gap-2 w-[200px] sm:w-[330px] shrink-0">
+              <img class="shot" src={withBase("/screens/staged-compare.png")} width="1620" height="1709" alt="The screen before, with numbered boxes on nine findings, and after the fixes, with a green check on each" loading="lazy" decoding="async" />
+              <span class="font-mono text-[11px]" style="color: var(--fg-muted);">compare</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 w-[96px] sm:w-[156px] shrink-0">
+              <img class="shot" src={withBase("/screens/staged-diff.png")} width="786" height="1709" alt="Pixel diff of the two screens, changed pixels in red" loading="lazy" decoding="async" />
+              <span class="font-mono text-[11px]" style="color: var(--fg-muted);">diff</span>
+            </div>
+          </div>
+          <figcaption class="text-[14px] max-w-sm" style="color: var(--fg-muted);">
+            <b style="color: var(--fg);">Before, after, and the pixel diff.</b> Ask <code class="ic">screen</code> for kind <code class="ic">compare</code>, <code class="ic">annotated</code> or <code class="ic">diff</code> to get numbered boxes on the issues and green checks on the fixes.
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
   <!-- How it works -->
-  <section id="how" class="section">
+  <section id="how" class="section" style="border-top: 1px solid var(--border);">
     <div class="wrap">
       <div class="max-w-2xl">
         <h2 class="h2">Your flows already name the screens.</h2>
         <p class="lede mt-4">Every <code class="ic">takeScreenshot</code> becomes a reviewed screen. lookci never builds your app.</p>
       </div>
 
-      <div class="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] items-center">
+      <div class="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
         <div class="code-frame rounded-2xl overflow-hidden">
-          <div class="h-10 px-4 flex items-center text-[11.5px] font-mono border-b" style="border-color: var(--code-border); color: var(--code-muted);">.maestro/journal.yaml</div>
+          <div class="h-10 px-4 flex items-center text-[11.5px] font-mono border-b" style="border-color: var(--code-border); color: var(--code-muted);">.maestro/flow.yaml</div>
           <pre class="m-0 p-5 text-[13px] leading-[1.9] overflow-x-auto"><code><span class="c-mute">- launchApp</span>
-<span class="c-mute">- tapOn: "Performance"</span>
-- takeScreenshot: <span class="c-red">performance</span>
-<span class="c-mute">- tapOn: "Ask"</span>
-- takeScreenshot: <span class="c-green">ask</span>
-<span class="c-mute">- tapOn: "Trade"</span>
-- takeScreenshot: <span class="c-green">trade</span></code></pre>
+<span class="c-mute">- tapOn: "Plans"</span>
+- takeScreenshot: <span class="c-red">plans</span>
+<span class="c-mute">- tapOn: "Settings"</span>
+- takeScreenshot: <span class="c-green">settings</span>
+<span class="c-mute">- tapOn: "Profile"</span>
+- takeScreenshot: <span class="c-green">profile</span></code></pre>
         </div>
-
-        <ul class="grid grid-cols-3 gap-3 sm:gap-6 list-none m-0 p-0" aria-label="Captured screens">
-          {screens.map((s) => (
-            <li class="flex flex-col items-center gap-3 min-w-0">
-              <div class="phone phone-sm w-full max-w-[200px]">
-                <div class="phone-screen">
-                  <img class="only-light" src={withBase(`/screens/${s.name}-light.webp`)} width="460" height="1000" alt={`${s.name} screen`} loading="lazy" decoding="async" />
-                  <img class="only-dark" src={withBase(`/screens/${s.name}-dark.webp`)} width="460" height="1000" alt={`${s.name} screen`} loading="lazy" decoding="async" />
-                </div>
-              </div>
-              <span class="inline-flex items-center gap-1.5 font-mono text-[11.5px] sm:text-[12px] min-w-0" style="color: var(--fg-muted);">
-                <span class="dot" style={`background: ${s.changed ? "var(--diff-red)" : "var(--diff-green-dot)"};`} aria-hidden="true"></span>
-                <span class="truncate">{s.name}</span>
-                <span class="sr-only">{s.changed ? "changed" : "unchanged"}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div class="mt-14 flex flex-col gap-3">
-        <p class="eyebrow m-0">Pinned before every capture</p>
-        <ul class="flex flex-wrap gap-2 list-none m-0 p-0">
-          {pinned.map((p) => <li class="chip">{p}</li>)}
-        </ul>
+        <div class="flex flex-col gap-3">
+          <p class="eyebrow m-0">Pinned before every capture</p>
+          <ul class="flex flex-wrap gap-2 list-none m-0 p-0">
+            {pinned.map((p) => <li class="chip">{p}</li>)}
+          </ul>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- Agents -->
+  <!-- Agents: six tools in three groups, then the gate -->
   <section id="agents" class="section" style="border-top: 1px solid var(--border);">
     <div class="wrap">
       <div class="max-w-3xl">
         <h2 class="h2">Six tools for your agent. <span style="color: var(--fg-subtle);">No approve tool.</span></h2>
-        <p class="lede mt-4">Claude Code, Codex or Antigravity can look and explain. Only a human moves a baseline.</p>
+        <p class="lede mt-4">Claude Code, Codex, Cursor or Antigravity can look, judge and explain. Only a human moves a baseline.</p>
       </div>
 
-      <div class="loop mt-12">
-        <ol class="loop-agent" aria-label="Agent tools">
-          {tools.map((t) => (
-            <li class="loop-node">
-              <span class="font-mono text-[13px]" style="color: var(--fg);">{t.name}</span>
-              <span class="text-[12px]" style="color: var(--fg-subtle);">{t.does}</span>
-            </li>
-          ))}
-        </ol>
-        <div class="loop-gate" aria-hidden="true"><span>agent stops</span></div>
-        <div class="loop-human">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-          <span class="font-mono text-[13px]">lookci accept</span>
-          <span class="text-[12px]" style="color: var(--fg-subtle);">human only</span>
-        </div>
-      </div>
-
-      <div class="mt-12 max-w-2xl mx-auto" data-clients>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="seg" role="tablist" aria-label="MCP client">
-            {clients.map((c, i) => (
-              <button type="button" role="tab" class="seg-item min-h-11 px-2.5 sm:px-3.5" data-client={c.key} id={`home-tab-${c.key}`} aria-controls={`home-panel-${c.key}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
-                <BrandMark name={c.icon} size={14} />
-                <span>{c.label}</span>
-              </button>
-            ))}
-          </div>
-          <a href={withBase("/docs/mcp/")} class="text-[13px] link">MCP reference →</a>
-        </div>
-        {clients.map((c, i) => (
-          <div class="mt-3" data-client-panel={c.key} id={`home-panel-${c.key}`} hidden={i !== 0} role="tabpanel" aria-labelledby={`home-tab-${c.key}`}>
-            <CodeBlock title={c.file} code={c.code} />
+      <div class="tg mt-10" aria-label="lookci MCP tools">
+        <h3 class="tg-h" style="grid-area: hl;">Look</h3>
+        <h3 class="tg-h" style="grid-area: hj;">Judge</h3>
+        <h3 class="tg-h" style="grid-area: ht;">Talk</h3>
+        {tools.map((t) => (
+          <div class="tool" style={`grid-area: ${t.key};`}>
+            <span class="font-mono text-[13px]" style="color: var(--fg);">{t.name}</span>
+            <span class="text-[12.5px]" style="color: var(--fg-subtle);">{t.does}</span>
           </div>
         ))}
-        <p class="mt-3 text-[12.5px]" style="color: var(--fg-subtle);">Pre-alpha: <code class="font-mono">npm i -g github:ychetra/lookci</code> · <a href={withBase("/docs/")} class="link">quickstart</a></p>
+        <div class="tg-gate" aria-hidden="true"><span>agent stops</span></div>
+        <div class="tg-human">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+          <span class="font-mono text-[13px]">lookci accept</span>
+          <span class="text-[12.5px]" style="color: var(--fg-subtle);">human only</span>
+        </div>
       </div>
+    </div>
+  </section>
+
+  <!-- One-click setup -->
+  <section id="setup" class="section" style="border-top: 1px solid var(--border);">
+    <div class="wrap">
+      <div class="max-w-2xl mb-10">
+        <h2 class="h2">One prompt sets it up.</h2>
+        <p class="lede mt-4">Install the CLI, then paste one prompt into your agent or add the server with one line.</p>
+      </div>
+      <AgentSetup />
     </div>
   </section>
 
@@ -201,27 +215,46 @@ const stacks: { label: string; icon?: BrandName }[] = [
   <section id="pricing" class="section" style="border-top: 1px solid var(--border);">
     <div class="wrap">
       <div class="max-w-2xl">
-        <h2 class="h2">Free to self-host. <span style="color: var(--fg-subtle);">Flat when hosted.</span></h2>
+        <h2 class="h2">Everything local is free. <span style="color: var(--fg-subtle);">Pay when a team needs it hosted.</span></h2>
       </div>
-      <div class="plans mt-12">
-        {plans.map((p) => (
-          <div class={`plan ${p.featured ? "plan-featured" : ""}`}>
+      <div class="plans mt-10">
+        <div class="plan plan-now">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-[14px] font-medium m-0">Local</h3>
+            <span class="tag tag-now">available now</span>
+          </div>
+          <p class="mt-5 mb-0 flex items-baseline gap-1">
+            <span class="text-[2.25rem] font-semibold tracking-[-0.04em] leading-none tabular-nums">$0</span>
+            <span class="text-[13px]" style="color: var(--fg-subtle);">forever</span>
+          </p>
+          <ul class="facts">
+            <li>CLI and MCP server</li>
+            <li>Region swarm skill</li>
+            <li>YOLO and Review modes</li>
+            <li>Annotated before → after images</li>
+            <li>Everything runs on your Mac</li>
+            <li>Apache-2.0</li>
+          </ul>
+          <a href="#setup" class="btn-tactile mt-auto h-9 text-[13px] w-full">Install</a>
+        </div>
+        {hosted.map((p) => (
+          <div class="plan">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-[14px] font-medium m-0">{p.name}</h3>
-              {p.featured && <span class="text-[11px] font-mono" style="color: var(--fg-subtle);">popular</span>}
             </div>
             <p class="mt-5 mb-0 flex items-baseline gap-1">
               <span class="text-[2.25rem] font-semibold tracking-[-0.04em] leading-none tabular-nums">{p.price}</span>
               <span class="text-[13px]" style="color: var(--fg-subtle);">{p.unit}</span>
             </p>
-            <ul class="mt-5 mb-6 space-y-1 text-[13.5px] list-none p-0" style="color: var(--fg-muted);">
+            <p class="mt-2 mb-0"><span class="tag">hosted portal — coming soon</span></p>
+            <ul class="facts">
               {p.facts.map((f) => <li>{f}</li>)}
             </ul>
-            <a href={p.href} class={`${p.featured ? "btn-tactile" : "btn-outline"} mt-auto h-9 text-[13px] w-full`}>{p.cta}</a>
+            <a href="#waitlist" class="btn-outline mt-auto h-9 text-[13px] w-full">Become a design partner</a>
           </div>
         ))}
       </div>
-      <p class="mt-5 text-[12.5px]" style="color: var(--fg-subtle);">Hosted portal ships in M2 · FSL-1.1-ALv2, source-available.</p>
+      <p class="mt-5 text-[12.5px]" style="color: var(--fg-subtle);">CLI and MCP are Apache-2.0. The hosted portal will be source-available under FSL-1.1-ALv2.</p>
     </div>
   </section>
 
@@ -230,9 +263,9 @@ const stacks: { label: string; icon?: BrandName }[] = [
     <div class="wrap">
       <div class="max-w-lg mx-auto text-center">
         <h2 class="h2">Become a design partner.</h2>
-        <p class="lede mt-4">iOS teams of 3–20 devs. Android follows in v2.1.</p>
+        <p class="lede mt-4">iOS teams of 3–20 devs who want the hosted portal first. Android follows.</p>
 
-        <form id="waitlist-form" class="mt-9 text-left" data-endpoint={waitlistUrl} novalidate>
+        <form id="waitlist-form" class="mt-9 text-left" novalidate>
           <fieldset class="m-0 p-0 border-0">
             <legend class="sr-only">Your stack</legend>
             <div class="flex flex-wrap justify-center gap-2" role="radiogroup" aria-label="Your stack">
@@ -250,7 +283,11 @@ const stacks: { label: string; icon?: BrandName }[] = [
             <input id="waitlist-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />
             <button type="submit" class="btn-tactile min-h-11 px-4 text-[13.5px]">Request access</button>
           </div>
-          <p id="waitlist-status" class="mt-3 min-h-5 text-center text-[13px]" role="status" aria-live="polite" style="color: var(--fg-subtle);"></p>
+          <p class="mt-3 mb-0 text-center text-[12.5px]" style="color: var(--fg-subtle);">We only use your email to contact you about lookci.</p>
+          <p id="waitlist-status" class="mt-2 min-h-5 text-center text-[13px]" role="status" aria-live="polite" style="color: var(--fg-subtle);"></p>
+          <p id="waitlist-fallback" class="text-center" hidden>
+            <a href={DESIGN_PARTNER_ISSUE} target="_blank" rel="noreferrer" class="btn-outline min-h-11 px-4 text-[13.5px]">Email us via GitHub issues</a>
+          </p>
         </form>
       </div>
     </div>
@@ -265,12 +302,41 @@ const stacks: { label: string; icon?: BrandName }[] = [
     background-color: var(--surface-subtle);
     color: var(--fg);
   }
-  .link { color: var(--fg-muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
-  .link:hover { color: var(--fg); text-decoration-color: currentColor; }
 
   .c-mute { color: var(--code-muted); }
   .c-red { color: #f87171; }
   .c-green { color: #4ade80; }
+  .o-cmd { color: var(--code-fg); font-weight: 600; }
+  .o-red { color: #f87171; }
+  .o-grn { color: #4ade80; }
+  .o-amb { color: #fbbf24; }
+  .o-mut { color: var(--code-muted); }
+  #output :global(pre) { white-space: pre; overflow-x: auto; overflow-wrap: normal; font-size: 12px; }
+
+  /* Hero: copy left, visual right on desktop; stacked below. Keeps the phone and findings above the fold. */
+  .hero { display: grid; gap: 1.75rem; }
+  @media (min-width: 1024px) {
+    .hero { grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 2.5rem; align-items: center; }
+  }
+  .hero-install {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    max-width: 24rem;
+    margin-top: 1rem;
+    padding: 0.125rem 0.125rem 0.125rem 0.875rem;
+    border-radius: 0.625rem;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface);
+    color: var(--fg);
+  }
+  @media (min-width: 640px) { .hero-install { display: flex; } }
+  .hero-install code { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .hero-copy-btn { min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.5rem; font-size: 12px; color: var(--fg-muted); }
+  .hero-copy-btn:hover { color: var(--fg); background-color: var(--surface-subtle); }
+  .hero-copy-btn[data-copied] { color: var(--diff-green); }
+  [data-copy][data-copied].btn-tactile { background-color: var(--diff-green); }
 
   .proof { border-color: var(--border); }
   .proof[data-i="1"], .proof[data-i="3"] { border-left: 1px solid var(--border); }
@@ -280,27 +346,28 @@ const stacks: { label: string; icon?: BrandName }[] = [
     .proof[data-i="2"] { border-left: 1px solid var(--border); }
   }
 
-  /* Agent loop: five tool nodes on one rail, a dashed gate, then the human-only node */
-  .loop {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
+  /* Tools: Look (2) · Judge (3) · Talk (1) on a 2-row grid, then one dashed gate spanning both rows and the human-only box. */
+  .tg {
+    display: grid;
+    gap: 0.625rem;
     padding: 1.25rem;
     border-radius: 1.25rem;
     background-color: var(--well);
     border: 1px solid var(--border);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "hl" "capture" "screen" "hj" "diff" "review" "audit" "ht" "explain" "gate" "human";
   }
-  .loop-agent {
-    position: relative;
-    display: grid;
-    gap: 0.625rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .tg-h {
+    margin: 0.5rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-subtle);
   }
-  .loop-node, .loop-human {
-    position: relative;
+  .tg-h:first-child { margin-top: 0; }
+  .tool, .tg-human {
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
@@ -310,80 +377,63 @@ const stacks: { label: string; icon?: BrandName }[] = [
     border: 1px solid var(--border);
     box-shadow: var(--shadow-sm);
   }
-  .loop-gate {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 2.75rem;
-  }
-  .loop-gate::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    border-top: 1.5px dashed var(--border-strong);
-  }
-  .loop-gate span {
-    position: relative;
-    padding: 0 0.625rem;
-    background-color: var(--well);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--fg-subtle);
-  }
-  .loop-human {
+  .tg-gate { grid-area: gate; position: relative; display: flex; align-items: center; justify-content: center; height: 2.75rem; }
+  .tg-gate::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed var(--border-strong); }
+  .tg-gate span { position: relative; padding: 0 0.625rem; background-color: var(--well); font-family: var(--font-mono); font-size: 11px; color: var(--fg-subtle); }
+  .tg-human {
+    grid-area: human;
     flex-direction: row;
     align-items: center;
     gap: 0.625rem;
-    color: var(--fg);
     border-style: dashed;
     border-color: var(--border-strong);
     box-shadow: none;
+    background-color: transparent;
   }
   @media (min-width: 900px) {
-    .loop { flex-direction: row; align-items: center; padding: 1.5rem; }
-    .loop-agent { flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr); gap: 1.125rem; }
-    /* connectors between tool nodes */
-    .loop-node + .loop-node::before {
-      content: "";
-      position: absolute;
-      right: 100%;
-      top: 50%;
-      width: 1.125rem;
-      border-top: 1px solid var(--border-strong);
+    .tg {
+      padding: 1.5rem;
+      column-gap: 0.75rem;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) 4rem minmax(0, 1.1fr);
+      grid-template-rows: auto 1fr 1fr;
+      grid-template-areas:
+        "hl hj hj ht gate human"
+        "capture diff review explain gate human"
+        "screen audit audit explain gate human";
     }
-    .loop-gate { width: 4.5rem; height: auto; align-self: stretch; }
-    .loop-gate::before { left: 50%; right: auto; top: 0; bottom: 0; border-top: 0; border-left: 1.5px dashed var(--border-strong); }
-    .loop-gate span { writing-mode: vertical-rl; transform: rotate(180deg); padding: 0.5rem 0; }
-    .loop-human { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+    .tg-h { margin-top: 0; }
+    .tg-gate { height: auto; }
+    .tg-gate::before { left: 50%; right: auto; top: 0; bottom: 0; border-top: 0; border-left: 1.5px dashed var(--border-strong); }
+    .tg-gate span { writing-mode: vertical-rl; transform: rotate(180deg); padding: 0.5rem 0; }
+    .tg-human { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.25rem; }
   }
-
 
   .plans {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     border: 1px solid var(--border);
     border-radius: 1.25rem;
     overflow: hidden;
     background-color: var(--surface);
   }
-  @media (min-width: 900px) { .plans { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .plan {
-    display: flex;
-    flex-direction: column;
-    padding: 1.5rem;
-    border-color: var(--border);
+  @media (min-width: 700px) { .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1000px) { .plans { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .plan { display: flex; flex-direction: column; padding: 1.5rem; border-top: 1px solid var(--border); }
+  .plan:first-child { border-top: 0; }
+  @media (min-width: 700px) {
+    .plan:nth-child(even) { border-left: 1px solid var(--border); }
+    .plan:nth-child(2) { border-top: 0; }
   }
-  .plan:nth-child(even) { border-left: 1px solid var(--border); }
-  .plan:nth-child(n + 3) { border-top: 1px solid var(--border); }
-  @media (min-width: 900px) {
+  @media (min-width: 1000px) {
+    .plan { border-top: 0; }
     .plan + .plan { border-left: 1px solid var(--border); }
-    .plan:nth-child(n + 3) { border-top: 0; }
   }
-  .plan-featured { background-color: var(--surface-subtle); }
-  @media (max-width: 420px) { .plan { padding: 1.125rem; } }
+  .plan-now { background-color: var(--surface-subtle); }
+  .facts { margin: 1.25rem 0 1.5rem; padding: 0; list-style: none; display: grid; gap: 0.375rem; font-size: 13.5px; color: var(--fg-muted); }
+  .facts li { padding-left: 1rem; position: relative; line-height: 1.4; }
+  .facts li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 99px; background-color: var(--border-strong); }
+  .tag { font-family: var(--font-mono); font-size: 10.5px; padding: 0.125rem 0.4rem; border-radius: 999px; border: 1px dashed var(--border-strong); color: var(--fg-subtle); white-space: nowrap; }
+  .tag-now { border-style: solid; color: var(--diff-green); background-color: var(--diff-green-bg); border-color: var(--diff-green-border); }
 
   .stack-pill {
     display: inline-flex;
@@ -430,34 +480,15 @@ const stacks: { label: string; icon?: BrandName }[] = [
 </style>
 
 <script>
-  // MCP client tabs
-  for (const root of document.querySelectorAll<HTMLElement>("[data-clients]")) {
-    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-client]")];
-    const pick = (key: string) => {
-      tabs.forEach((t) => {
-        const selected = t.dataset.client === key;
-        t.setAttribute("aria-selected", String(selected));
-        t.tabIndex = selected ? 0 : -1;
-      });
-      root.querySelectorAll<HTMLElement>("[data-client-panel]").forEach((p) => (p.hidden = p.dataset.clientPanel !== key));
-    };
-    tabs.forEach((t, i) => {
-      t.addEventListener("click", () => pick(t.dataset.client!));
-      t.addEventListener("keydown", (e) => {
-        const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        if (!step) return;
-        e.preventDefault();
-        const next = tabs[(i + step + tabs.length) % tabs.length];
-        next.focus();
-        pick(next.dataset.client!);
-      });
-    });
-  }
+  // Waitlist -> PostHog's capture endpoint, one event per submit. Submitting the form is consent for this purpose,
+  // so it is sent straight to the API: no SDK, no cookie, no person profile, and the cookie banner is untouched.
+  // If the request fails (ad blocker, offline) the visitor gets a GitHub-issue link instead; nothing is faked.
+  import { POSTHOG_HOST, POSTHOG_KEY } from "../lib/setup";
 
-  // Waitlist: posts only when an endpoint is configured; never pretends to succeed.
   const form = document.getElementById("waitlist-form") as HTMLFormElement | null;
   const status = document.getElementById("waitlist-status");
-  if (form && status) {
+  const fallback = document.getElementById("waitlist-fallback");
+  if (form && status && fallback) {
     const say = (text: string, color = "var(--fg-subtle)") => {
       status.textContent = text;
       status.style.color = color;
@@ -467,31 +498,35 @@ const stacks: { label: string; icon?: BrandName }[] = [
       const fd = new FormData(form);
       const email = String(fd.get("email") ?? "").trim();
       const stack = String(fd.get("stack") ?? "");
-      const endpoint = form.dataset.endpoint ?? "";
       const input = form.querySelector<HTMLInputElement>("#waitlist-email")!;
       if (!input.checkValidity()) {
         say("Enter a valid email.", "var(--diff-red)");
         input.focus();
         return;
       }
-      if (!endpoint) {
-        say("Sign-ups open soon. Watch the GitHub repo for the first release.");
-        return;
-      }
       const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       btn.disabled = true;
       say("Sending…");
       try {
-        const res = await fetch(endpoint, {
+        const res = await fetch(`${POSTHOG_HOST}/i/v0/e/`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ email, stack, source: "lookci.dev" }),
+          // text/plain keeps this a simple request (no CORS preflight)
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            api_key: POSTHOG_KEY,
+            event: "waitlist_signup",
+            distinct_id: crypto.randomUUID(),
+            timestamp: new Date().toISOString(),
+            properties: { email, stack, source: location.hostname, $process_person_profile: false },
+          }),
         });
         if (!res.ok) throw new Error(String(res.status));
         say(`Thanks. We'll email ${email}.`, "var(--diff-green)");
+        fallback.hidden = true;
         form.reset();
       } catch {
-        say("Couldn't send. Please try again later.", "var(--diff-red)");
+        say("We couldn't send that from your browser.", "var(--diff-red)");
+        fallback.hidden = false;
       } finally {
         btn.disabled = false;
       }

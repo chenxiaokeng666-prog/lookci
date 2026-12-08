@@ -1,0 +1,29 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { guides } from "../../lib/guides";
+import { withBase } from "../../lib/url";
+---
+
+<BaseLayout title="Guides | lookci" description="Short answers on how AI coding agents check, review and fix iOS UI with lookci." activeNav="guides">
+  <div class="wrap py-14 sm:py-20">
+    <div class="max-w-2xl mx-auto">
+      <h1 class="text-[2rem] sm:text-[2.5rem] font-semibold tracking-[-0.035em] leading-[1.08]">Guides</h1>
+      <p class="lede mt-3">Short answers, each with a prompt you can paste into your agent.</p>
+      <ul class="mt-8 list-none p-0 m-0 rounded-xl border overflow-hidden" style="border-color: var(--border); background-color: var(--surface);">
+        {guides.map((g) => (
+          <li class="row">
+            <a href={withBase(`/guides/${g.slug}/`)} class="block px-5 py-4">
+              <span class="block text-[16px] font-medium" style="color: var(--fg);">{g.title}</span>
+              <span class="block mt-1 text-[13.5px]" style="color: var(--fg-muted);">{g.description}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .row + .row { border-top: 1px solid var(--border); }
+  .row a:hover { background-color: var(--bg-subtle); }
+</style>

@@ -1,0 +1,63 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import CodeBlock from "../../components/docs/CodeBlock.astro";
+import { guides } from "../../lib/guides";
+import { INSTALL } from "../../lib/setup";
+import { withBase } from "../../lib/url";
+
+export function getStaticPaths() {
+  return guides.map((guide) => ({ params: { slug: guide.slug }, props: { guide } }));
+}
+const { guide } = Astro.props;
+const others = guides.filter((g) => g.slug !== guide.slug);
+const ld = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  headline: guide.title,
+  description: guide.description,
+});
+---
+
+<BaseLayout title={`${guide.title} | lookci`} description={guide.description} activeNav="guides" mdHref={withBase(`/guides/${guide.slug}.md`)}>
+  <script type="application/ld+json" set:html={ld} />
+  <article class="wrap py-14 sm:py-20">
+    <div class="max-w-2xl mx-auto">
+      <a href={withBase("/guides/")} class="text-[13px] font-mono" style="color: var(--fg-subtle);">← Guides</a>
+      <h1 class="mt-4 text-[2rem] sm:text-[2.5rem] font-semibold tracking-[-0.035em] leading-[1.08] text-balance">{guide.title}</h1>
+      <p class="answer mt-6">{guide.answer}</p>
+
+      {guide.sections.map((s) => (
+        <section class="mt-10">
+          <h2 class="text-[1.25rem] font-semibold tracking-[-0.02em]">{s.h}</h2>
+          {s.p && <p class="body mt-3">{s.p}</p>}
+          {s.list && (
+            <ul class="body mt-3 space-y-2 pl-5 list-disc marker:text-[color:var(--fg-subtle)]">
+              {s.list.map((i) => <li>{i}</li>)}
+            </ul>
+          )}
+        </section>
+      ))}
+
+      <section class="mt-12">
+        <h2 class="text-[1.25rem] font-semibold tracking-[-0.02em]">{guide.promptTitle}</h2>
+        <p class="body mt-3">Paste this into your agent. Install first if needed: <code class="font-mono text-[13px]">{INSTALL}</code>.</p>
+        <CodeBlock class="mt-4" title="agent prompt" code={guide.prompt} />
+      </section>
+
+      <nav class="mt-14 pt-6 border-t text-[14px]" style="border-color: var(--border);" aria-label="More guides">
+        <p class="m-0 font-mono text-[12px]" style="color: var(--fg-subtle);">More</p>
+        <ul class="mt-2 list-none p-0 space-y-1.5">
+          {others.map((g) => <li><a class="more" href={withBase(`/guides/${g.slug}/`)}>{g.title}</a></li>)}
+          <li><a class="more" href={withBase("/docs/mcp/")}>MCP reference</a></li>
+        </ul>
+      </nav>
+    </div>
+  </article>
+</BaseLayout>
+
+<style>
+  .answer { font-size: 1.125rem; line-height: 1.6; color: var(--fg); text-wrap: pretty; }
+  .body { font-size: 15px; line-height: 1.7; color: var(--fg-muted); text-wrap: pretty; }
+  .more { color: var(--fg-muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+  .more:hover { color: var(--fg); }
+</style>

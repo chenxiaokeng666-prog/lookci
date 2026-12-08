@@ -2,7 +2,7 @@
 
 # lookci
 
-**Visual regression and accessibility testing for real iOS app screens, built for coding agents.**
+**Visual review for iOS apps (Android next), built for AI coding agents.**
 
 Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude Code, Codex and any MCP client check every screen before you do.
 

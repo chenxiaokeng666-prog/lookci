@@ -1,546 +1,248 @@
 ---
-import { withBase } from "../lib/url";
+// Hero: a deliberately sloppy staged screen (before) and the same screen fixed (after).
+// Every defect maps to a real lookci check. Both screens are HTML/CSS in the phone frame (units are % of the
+// screen, text is in cqw), so nothing here depends on image loading and nothing moves while it plays.
+import staged from "../lib/staged-review.json";
+import { after, before, SCREEN, type El } from "../lib/staged-screen";
 
-// Hero demo built from real Journaly captures. The "PR" frame is the same screen with the stat grid
-// shifted 10px; the red overlay is the computed pixel diff between the two.
 const modes = [
-  { key: "swarm", label: "Swarm", hint: "4 checkers, 1 capture", badge: "new" },
-  { key: "slide", label: "Slide", hint: "Drag across the phone" },
-  { key: "diff", label: "Diff", hint: "Only changed pixels" },
-  { key: "mask", label: "Mask", hint: "Ignore live regions" },
+  { key: "review", label: "Review" },
+  { key: "slide", label: "Slide" },
+  { key: "diff", label: "Diff" },
 ];
 
-// Real defects on the PR capture, boxes in % of the 460×1000 frame (measured from the pixels).
-// b = where the comment bubble sits; s = where the cursor enters from.
-const agents = [
-  { key: "copy", name: "Copy", color: "var(--diff-mask)", bg: "var(--diff-mask-bg)", x: 38.2, y: 17.2, w: 22.4, h: 3.4, sx: -10, sy: 6, b: "left: 20%; top: 21.6%;", finding: "“FTMO 100k” appears twice", fix: "− <Text>{account}</Text>", p: { kind: "fill", style: "--clip: inset(17.8% 34% 80.2% 34%);" } },
-  { key: "a11y", name: "A11y", color: "var(--diff-amber)", bg: "var(--diff-amber-bg)", x: 82, y: 55, w: 11.2, h: 4.8, sx: 100, sy: 40, b: "right: 5%; bottom: 50%;", finding: "Calendar target 36 pt, under 44", fix: "+ hitSlop={8}", p: { kind: "ring", style: "--from: scale(0.82);" } },
-  { key: "pixels", name: "Pixels", color: "var(--diff-red)", bg: "var(--diff-red-bg)", x: 3.4, y: 65.8, w: 93.2, h: 28.2, sx: 0, sy: 100, b: "right: 5%; bottom: 35.4%;", finding: "Stats grid changed vs baseline", fix: "marginTop: 26 → 16", p: { kind: "img", style: "--clip: inset(64% 0 6.5% 0); --from: translateY(1%);" } },
-  { key: "layout", name: "Layout", color: "var(--diff-blue)", bg: "var(--diff-blue-bg)", x: 4, y: 95.2, w: 22, h: 2.8, sx: 60, sy: 108, b: "left: 4%; bottom: 5.8%;", finding: "“P&L calendar” offset 5 pt", fix: "paddingLeft: 25 → 20", p: { kind: "img", style: "--clip: inset(93.5% 0 0 0); --from: translate(1.09%, 1%);" } },
+// Everything below comes from site/scripts/staged-review.ts, which runs lookci's real review and diff code on these screens.
+type Sev = "warn" | "suggest";
+type Rect = [number, number, number, number];
+const pct = ([x, y, w, h]: number[]): Rect => [x / SCREEN.w * 100, y / SCREEN.h * 100, w / SCREEN.w * 100, h / SCREEN.h * 100].map((n) => Math.round(n * 100) / 100) as Rect;
+const hero = before[0]; // the gradient
+// The one taste concern is a cached swarm verdict (`cached  <screen>  <concern>  <note>`), shown after the checks.
+const verdict = staged.review.text.split("\n").find((l) => l.startsWith("cached"))!.split("  ");
+const findings: { check: string; note: string; sev: Sev; r: Rect }[] = [
+  ...staged.review.findings.map((f) => ({ check: f.check, note: f.note, sev: (f.severity === "suggest" ? "suggest" : "warn") as Sev, r: pct(f.rect) })),
+  { check: verdict[2], note: verdict[3], sev: "suggest", r: [2, 2, 96, hero.h - 3] },
 ];
+const regions = staged.diff.regions.map(pct);
+
+const box = (r: number[]) => `--x:${r[0]};--y:${r[1]};--w:${r[2]};--h:${r[3]};`;
+const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;`;
 ---
 
-<div class="wb" data-wb data-mode="swarm" style="--split: 50%;">
-  <div class="wb-modes" role="tablist" aria-label="Review view">
+<div class="wb" data-wb data-mode="review" data-phase="before" style="--split: 50%;">
+  <div class="wb-modes" role="tablist" aria-label="View">
     {modes.map((m, i) => (
-      <button
-        type="button"
-        role="tab"
-        class="wb-mode"
-        data-mode={m.key}
-        aria-selected={i === 0 ? "true" : "false"}
-        tabindex={i === 0 ? 0 : -1}
-        aria-controls="wb-screen"
-      >
-        <span class="wb-mode-head">
-          <span class="wb-mode-label">{m.label}</span>
-          {m.badge && <span class="wb-mode-badge">{m.badge}</span>}
-        </span>
-        <span class="wb-mode-hint">{m.hint}</span>
-      </button>
+      <button type="button" role="tab" class="wb-mode" data-mode={m.key} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} aria-controls="wb-screen">{m.label}</button>
     ))}
   </div>
 
   <figure class="wb-phone-col">
-    <div class="wb-phone-stage">
-      <div class="phone wb-phone">
-        <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="Journaly performance screen, baseline vs PR">
-          <img class="only-light wb-base" src={withBase("/screens/performance-light.webp")} width="460" height="1000" alt="Baseline capture of the Journaly performance screen" fetchpriority="high" decoding="async" draggable="false" />
-          <img class="only-dark wb-base" src={withBase("/screens/performance-dark.webp")} width="460" height="1000" alt="Baseline capture of the Journaly performance screen" decoding="async" draggable="false" />
-          <div class="wb-layer wb-pr" aria-hidden="true">
-            <img class="only-light" src={withBase("/screens/performance-light-pr.webp")} width="460" height="1000" alt="" fetchpriority="high" decoding="async" draggable="false" />
-            <img class="only-dark" src={withBase("/screens/performance-dark-pr.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
-          </div>
-          {/* Each agent's fix lands on the capture: baseline pixels slide in from where the PR put them */}
-          {agents.map((a) => (
-            <div class={`wb-layer sw-fix sw-fix-${a.p.kind}`} data-sw={a.key} data-st="idle" aria-hidden="true" style={a.p.style}>
-              {a.p.kind === "img" && (
-                <>
-                  <img class="only-light" src={withBase("/screens/performance-light.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
-                  <img class="only-dark" src={withBase("/screens/performance-dark.webp")} width="460" height="1000" alt="" decoding="async" draggable="false" />
-                </>
-              )}
-            </div>
-          ))}
-          <div class="wb-layer wb-diff" aria-hidden="true">
-            <img class="only-light" src={withBase("/screens/performance-light-diff.png")} width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
-            <img class="only-dark" src={withBase("/screens/performance-dark-diff.png")} width="460" height="1000" alt="" loading="lazy" decoding="async" draggable="false" />
-          </div>
-          <div class="wb-mask" aria-hidden="true"></div>
-          <input class="wb-range" type="range" min="6" max="94" value="50" aria-label="Scrub between baseline and PR" disabled />
-          <div class="wb-handle" aria-hidden="true"><span class="wb-knob"></span></div>
+    <div class="phone wb-phone">
+      <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="A sloppy mobile screen with numbered findings, then the same screen fixed">
+        <div class="ms ms-before" aria-hidden="true">
+          {before.map((e) => <span class={`m ${e.c}`} style={place(e)}>{e.t}</span>)}
         </div>
-      </div>
-
-      <!-- Outside .phone-screen (overflow hidden) so cursors and bubbles never clip at the bezel -->
-      <div class="wb-swarm" aria-hidden="true">
-        {agents.map((a) => (
-          <div
-            class="sw-agent"
-            data-sw={a.key}
-            data-st="idle"
-            style={`--c: ${a.color}; --cbg: ${a.bg}; --x: ${a.x}; --y: ${a.y}; --w: ${a.w}; --h: ${a.h}; --sx: ${a.sx}; --sy: ${a.sy};`}
-          >
-            <span class="sw-box"></span>
-            <button type="button" class="sw-pin" data-sw-target={a.key} tabindex="-1">{a.name[0]}</button>
-            <div class="sw-bubble" style={a.b}>
-              <div class="sw-b-head">
-                <span class="sw-avatar">{a.name[0]}</span>
-                <span class="sw-b-name">{a.name}</span>
-                <span class="sw-b-status">
-                  <span class="st-work"><span class="sw-spin"></span>Patch preview</span>
-                  <span class="st-done">Example fix</span>
-                </span>
-              </div>
-              <p class="sw-b-text">{a.finding}</p>
-              <code class="sw-b-fix">{a.fix}</code>
-            </div>
-            <div class="sw-cursor">
-              <svg class="sw-arrow" width="14" height="16" viewBox="0 0 14 16" fill="none">
-                <path d="M1.2 1.2L5.5 14.2L7.7 8.6L13 6.5L1.2 1.2Z" fill="var(--c)" stroke="var(--surface)" stroke-width="1.4" stroke-linejoin="round" />
-              </svg>
-              <span class="sw-tag">{a.name}</span>
-            </div>
-          </div>
-        ))}
+        <div class="ms ms-after" aria-hidden="true">
+          {after.map((e) => (e.svg ? <span class={`m ${e.c}`} style={place(e)} set:html={e.svg} /> : <span class={`m ${e.c}`} style={place(e)}>{e.t}</span>))}
+        </div>
+        <div class="ann ann-before" aria-hidden="true">
+          {findings.map((f, i) => (
+            <span class={`fd fd-${f.sev}`} data-i={i} data-on style={box(f.r)}><i>{i + 1}</i></span>
+          ))}
+        </div>
+        <div class="ann ann-after" aria-hidden="true">
+          {findings.map((f, i) => (
+            <span class="fx" data-i={i} style={box(f.r)}><i>✓</i></span>
+          ))}
+        </div>
+        <div class="ann ann-diff" aria-hidden="true">
+          {regions.map((r) => <span class="df" style={box(r)}></span>)}
+        </div>
+        <input class="wb-range" type="range" min="6" max="94" value="50" aria-label="Scrub between before and after" disabled />
+        <div class="wb-handle" aria-hidden="true"><span class="wb-knob"></span></div>
       </div>
     </div>
-
-    <figcaption class="wb-caption wb-caption-default font-mono">
-      <span>baseline</span>
-      <span class="wb-caption-mid">performance</span>
-      <span>Example PR</span>
-    </figcaption>
-    <figcaption class="wb-caption wb-caption-swarm font-mono">
-      <span>Example PR · 1 capture</span>
-      <button type="button" class="wb-replay" data-sw-playback>Pause demo</button>
+    <figcaption class="wb-caption font-mono">
+      <span>what a review looks like</span>
+      <button type="button" class="wb-replay" data-wb-replay>Replay</button>
     </figcaption>
   </figure>
 
-  <ul class="wb-readout wb-readout-default" aria-label="Review result">
-    <li data-for="diff">
-      <span class="dot" style="background: var(--diff-red);"></span>
-      <span>Changed pixels</span>
-    </li>
-    <li data-for="slide">
-      <span class="dot" style="background: var(--diff-red);"></span>
-      <span><b>6 stat cards</b> moved down</span>
-    </li>
-    <li data-for="mask">
-      <span class="dot" style="background: var(--diff-mask);"></span>
-      <span><b>Streak badge</b> masked</span>
-    </li>
-  </ul>
-
-  <ul class="wb-readout wb-readout-swarm" aria-label="Swarm checker findings">
-    {agents.map((a) => (
-      <li data-sw-item={a.key} data-st="idle" style={`--c: ${a.color};`}>
-        <button type="button" class="ro-row">
-          <span class="ro-avatar" aria-hidden="true">{a.name[0]}</span>
-          <span class="ro-text">
-            <span class="ro-head">
-              <span class="ro-name">{a.name}</span>
-              <span class="ro-status">
-                <span class="st-idle">queued</span>
-                <span class="st-look">looking</span>
-                <span class="st-work">Patch preview</span>
-                <span class="st-done">Example fix</span>
-              </span>
-            </span>
-            <span class="ro-finding">{a.finding}</span>
-          </span>
-        </button>
-      </li>
-    ))}
-  </ul>
+  <div class="wb-panels">
+    <div class="wb-panel" data-for="review">
+      <p class="ro-head font-mono"><span>11 checks · {staged.review.findings.length} findings</span></p>
+      <ol class="ro-list" aria-label="Findings">
+        {findings.map((f, i) => (
+          <li class={`ro ro-${f.sev}`} data-st="found" data-i={i}>
+            <span class="ro-n"><b>{i + 1}</b><b>✓</b></span>
+            <span class="ro-t"><b>{f.check}</b> {f.note}</span>
+            <span class="ro-s"></span>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <div class="wb-panel" data-for="slide">
+      <p class="ro-head font-mono"><span>before | after</span></p>
+      <p class="wb-note">Drag across the phone. Left of the line is the screen as the agent first wrote it, right is the same screen after the fixes.</p>
+    </div>
+    <div class="wb-panel" data-for="diff">
+      <p class="ro-head font-mono"><span>{regions.length} changed regions</span></p>
+      <p class="wb-note">Red marks each region where the pixel diff finds a change between the two screens.</p>
+    </div>
+  </div>
 </div>
 
 <style>
   .wb {
+    --pw: 270px;
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "phone" "panels" "modes";
     justify-items: center;
-    gap: 1.75rem;
+    gap: 1.25rem;
   }
-  @media (min-width: 860px) {
+  .wb-phone-col { grid-area: phone; }
+  .wb-panels { grid-area: panels; }
+  .wb-modes { grid-area: modes; }
+  @media (min-width: 640px) {
     .wb {
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 3.5rem;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "phone ." "phone modes" "phone panels" "phone .";
+      grid-template-rows: 1fr auto auto 1fr;
+      justify-items: stretch;
+      align-items: start;
+      column-gap: 1.5rem;
+      row-gap: 1rem;
     }
-    .wb-modes { justify-self: end; }
-    .wb-readout { justify-self: start; }
+    .wb-modes { justify-self: start; }
   }
 
-  /* Modes: horizontal segmented control on phones, vertical list on desktop */
-  .wb-modes {
-    display: inline-flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 0.75rem;
-    background-color: var(--well);
-    border: 1px solid var(--border);
-    max-width: 100%;
-  }
+  /* Tabs: fixed widths and one font weight, so labels never reflow */
+  .wb-modes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 0.75rem; background-color: var(--well); border: 1px solid var(--border); }
   .wb-mode {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.125rem;
+    min-width: 4.75rem;
     min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
-    padding: 0 0.75rem;
     border-radius: 0.5rem;
     font-size: 0.8125rem;
     font-weight: 500;
     color: var(--fg-muted);
-    text-align: left;
-  }
-  .wb-mode-head { display: inline-flex; align-items: center; gap: 0.375rem; }
-  .wb-mode-badge {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 500;
-    line-height: 1;
-    padding: 0.15rem 0.35rem;
-    border-radius: 0.3rem;
-    border: 1px solid var(--border-strong);
-    color: var(--fg-muted);
   }
   .wb-mode:hover { color: var(--fg); }
-  .wb-mode[aria-selected="true"] {
-    background-color: var(--surface);
-    color: var(--fg);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border);
-  }
-  .wb-mode-hint { display: none; font-size: 0.75rem; font-weight: 400; color: var(--fg-subtle); }
-  @media (min-width: 860px) {
-    .wb-modes { flex-direction: column; padding: 4px; width: 13.5rem; }
-    .wb-mode { padding: 0.625rem 0.875rem; }
-    .wb-mode-hint { display: block; }
-  }
+  .wb-mode[aria-selected="true"] { background-color: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border); }
 
-  .wb-phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.875rem; }
-  .wb-phone-stage { position: relative; }
-  .wb-phone { width: min(300px, 76vw); }
-  .wb-screen { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-  .wb-screen img { pointer-events: none; -webkit-user-drag: none; user-select: none; }
-
-  .wb-layer { position: absolute; inset: 0; pointer-events: none; }
-  .wb-pr { clip-path: inset(0 0 0 var(--split)); transition: opacity 520ms var(--ease-out); }
-  .wb-diff { opacity: 0; transition: opacity 240ms ease; }
-  .wb-base { transition: filter 240ms ease, opacity 240ms ease; }
-
-  .wb-handle {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: var(--split);
-    width: 2px;
-    margin-left: -1px;
-    background: #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 12px rgba(0, 0, 0, 0.18);
-    pointer-events: none;
-  }
-  .wb-knob {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 2rem;
-    height: 2rem;
-    transform: translate(-50%, -50%);
-    border-radius: 999px;
-    background: #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.22);
-    background-image: linear-gradient(#111, #111), linear-gradient(#111, #111);
-    background-size: 1.5px 0.7rem, 1.5px 0.7rem;
-    background-position: calc(50% - 2.5px) 50%, calc(50% + 2.5px) 50%;
-    background-repeat: no-repeat;
-  }
-  .wb-range {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .wb-range:focus-visible ~ .wb-handle .wb-knob { outline: 2px solid var(--ring); outline-offset: 3px; }
-  [data-mode="slide"] .wb-screen { cursor: ew-resize; }
-
-  .wb-mask {
-    position: absolute;
-    left: 72.6%;
-    top: 7%;
-    width: 14.2%;
-    height: 5.8%;
-    border-radius: 999px;
-    border: 1.5px solid var(--diff-mask);
-    background: repeating-linear-gradient(135deg, var(--diff-mask-bg) 0 4px, transparent 4px 8px), var(--diff-mask-bg);
-    opacity: 0;
-    transform: scale(0.92);
-    transition: opacity 240ms ease, transform 240ms var(--ease-out);
-  }
-
-  /* ---------- Swarm: cursor glides in → marquee → comment → fixing → fix ready → pin ---------- */
-  .wb-swarm {
-    position: absolute;
-    inset: 6px;
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 220ms ease, visibility 0s 220ms;
-    z-index: 5;
-  }
-  [data-mode="swarm"] .wb-swarm { opacity: 1; visibility: visible; transition: opacity 220ms ease; }
-  .wb[data-sw-reset] .wb-swarm *, .wb[data-sw-reset] .sw-fix { transition: none !important; }
-  .sw-agent { position: absolute; inset: 0; }
-
-  .sw-box {
-    position: absolute;
-    left: calc(var(--x) * 1%);
-    top: calc(var(--y) * 1%);
-    width: calc(var(--w) * 1%);
-    height: calc(var(--h) * 1%);
-    border-radius: 0.5rem;
-    border: 1.5px solid var(--c);
-    background-color: var(--cbg);
-    opacity: 0;
-    clip-path: inset(0 100% 100% 0 round 0.5rem);
-    transition: clip-path 460ms cubic-bezier(0.65, 0, 0.35, 1), opacity 300ms ease;
-  }
-  [data-st="select"] .sw-box,
-  [data-st="comment"] .sw-box,
-  [data-st="done"] .sw-box,
-  .sw-agent[data-focus] .sw-box { opacity: 1; clip-path: inset(0 0 0 0 round 0.5rem); }
-
-  .sw-cursor {
-    position: absolute;
-    left: calc(var(--sx) * 1%);
-    top: calc(var(--sy) * 1%);
-    display: inline-flex;
-    align-items: flex-start;
-    gap: 2px;
-    opacity: 0;
-    transition: left 620ms var(--ease-out), top 620ms var(--ease-out), opacity 220ms ease;
-  }
-  [data-st="glide"] .sw-cursor { left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); opacity: 1; }
-  [data-st="select"] .sw-cursor,
-  [data-st="comment"] .sw-cursor,
-  [data-st="done"] .sw-cursor,
-  [data-st="pinned"] .sw-cursor {
-    left: calc((var(--x) + var(--w)) * 1%);
-    top: calc((var(--y) + var(--h)) * 1%);
-    transition: left 460ms cubic-bezier(0.65, 0, 0.35, 1), top 460ms cubic-bezier(0.65, 0, 0.35, 1), opacity 260ms ease 160ms;
-  }
-  [data-st="select"] .sw-cursor { opacity: 1; }
-  :is([data-sw="a11y"], [data-sw="pixels"]) .sw-cursor {
-    flex-direction: row-reverse;
-    transform: translateX(calc(-100% + 14px));
-  }
-  .sw-arrow { display: block; flex: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.24)); }
-  .sw-tag, .sw-pin, .sw-avatar, .ro-avatar {
-    background-color: var(--c);
-    color: #fff;
-    font-family: var(--font-mono);
-    font-weight: 600;
-    line-height: 1;
-  }
-  :global([data-theme="dark"]) :is(.sw-tag, .sw-pin, .sw-avatar, .ro-avatar) { color: #0b0b0c; }
-  .sw-tag {
-    margin-top: 10px;
-    padding: 3px 6px;
-    border-radius: 999px;
-    font-size: 10px;
-    white-space: nowrap;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
-  }
-
-  /* Figma-style comment: avatar, name, live status, one-line finding, then the patch */
-  .sw-bubble {
-    position: absolute;
-    max-width: 72%;
-    padding: 0.4375rem 0.5625rem 0.5rem;
-    border-radius: 0.75rem;
-    background-color: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.08);
-    opacity: 0;
-    transform: translateY(4px) scale(0.96);
-    transform-origin: left top;
-    transition: opacity 200ms ease, transform 280ms var(--ease-out);
-  }
-  [data-st="comment"] .sw-bubble,
-  [data-st="done"] .sw-bubble,
-  .sw-agent[data-focus] .sw-bubble { opacity: 1; transform: none; }
-  .sw-b-head { display: flex; align-items: center; gap: 0.3125rem; font-size: 10.5px; }
-  .sw-avatar, .sw-pin {
-    display: inline-grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 999px 999px 999px 3px;
-    font-size: 9px;
-  }
-  .sw-b-name { font-weight: 600; color: var(--fg); }
-  .sw-b-status { margin-left: auto; padding-left: 0.5rem; font-family: var(--font-mono); font-size: 9.5px; white-space: nowrap; }
-  .sw-b-text { margin: 0.25rem 0 0; font-size: 11px; line-height: 1.35; color: var(--fg); }
-  .sw-b-fix {
-    display: none;
-    margin-top: 0.3125rem;
-    padding: 0.1875rem 0.375rem;
-    border-radius: 0.375rem;
-    background-color: var(--diff-green-bg);
-    color: var(--diff-green);
-    font-size: 10px;
-    white-space: nowrap;
-  }
-  [data-st="done"] .sw-b-fix, [data-st="pinned"] .sw-b-fix { display: inline-block; }
-
-  .sw-pin {
-    position: absolute;
-    left: calc((var(--x) + var(--w)) * 1%);
-    top: calc(var(--y) * 1%);
-    width: 20px;
-    height: 20px;
-    margin: -10px 0 0 -10px;
-    border: 2px solid var(--surface);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-    opacity: 0;
-    transform: scale(0.5);
-    transition: opacity 200ms ease, transform 260ms var(--ease-out);
-  }
-  [data-st="pinned"] .sw-pin { opacity: 1; transform: none; }
-  [data-mode="swarm"] [data-st="pinned"] .sw-pin { pointer-events: auto; cursor: pointer; }
-  .sw-pin::after { content: ""; position: absolute; inset: -14px; }
-
-  /* status words: one visible per state */
-  .st-idle, .st-look, .st-work, .st-done { display: none; align-items: center; gap: 0.3125rem; }
-  [data-st="idle"] .st-idle,
-  :is([data-st="glide"], [data-st="select"]) .st-look,
-  [data-st="comment"] .st-work,
-  :is([data-st="done"], [data-st="pinned"]) .st-done { display: inline-flex; }
-  .st-work { color: var(--fg-muted); }
-  .st-done { color: var(--diff-green); }
-  .sw-spin {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    border: 1.5px solid currentColor;
-    border-right-color: transparent;
-    animation: sw-spin 700ms linear infinite;
-  }
-  @keyframes sw-spin { to { transform: rotate(1turn); } }
-
-  /* The pixel fix is real: the PR frame fades out and the baseline grid sits where it should */
-  [data-mode="swarm"] .wb-pr { clip-path: inset(0 0 0 0); }
-  .sw-fix { opacity: 0; clip-path: var(--clip, none); transform: var(--from, none); transition: opacity 280ms ease, transform 700ms var(--ease-out); }
-  .wb:not([data-mode="swarm"]) .sw-fix { display: none; }
-  .sw-fix[data-st="done"], .sw-fix[data-st="pinned"] { opacity: 1; transform: none; }
-  .sw-fix-fill { background: #fff; }
-  :global([data-theme="dark"]) .sw-fix-fill { background: #0a0a0c; }
-  /* 44 pt hit target around the calendar icon (icon centre measured at 87.5%, 57.3%) */
-  .sw-fix-ring { inset: auto; left: 81.9%; top: 54.7%; width: 11.2%; aspect-ratio: 1; border-radius: 12px; border: 1.5px dashed var(--diff-amber); background: var(--diff-amber-bg); }
-
-  /* Mode states */
-  [data-mode="diff"] .wb-pr,
-  [data-mode="mask"] .wb-pr { clip-path: inset(0 0 0 0); }
-  [data-mode="diff"] .wb-pr { opacity: 0; }
-  [data-mode="diff"] .wb-base { filter: grayscale(1); opacity: 0.22; }
-  [data-mode="diff"] .wb-diff { opacity: 1; }
-  [data-mode="mask"] .wb-mask { opacity: 1; transform: none; }
-  [data-mode="diff"] .wb-handle,
-  [data-mode="mask"] .wb-handle,
-  [data-mode="swarm"] .wb-handle { display: none; }
-
-  .wb-caption {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: min(300px, 76vw);
-    padding-inline: 0.5rem;
-    font-size: 0.6875rem;
-    color: var(--fg-subtle);
-  }
-  .wb-caption-mid { color: var(--fg-muted); }
-  .wb-caption-swarm { display: none; }
-  [data-mode="swarm"] .wb-caption-default { display: none; }
-  [data-mode="swarm"] .wb-caption-swarm { display: flex; }
-
-  .wb-replay {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    min-height: 2.75rem;
-    padding: 0 0.625rem;
-    border-radius: 999px;
-    border: 1px solid var(--border-strong);
-    background-color: var(--surface);
-    color: var(--fg-muted);
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-  }
+  .wb-phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+  .wb-phone { width: min(var(--pw), 62vw); }
+  .wb-screen { container-type: inline-size; background: #fff; color: #111; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .wb-caption { display: flex; justify-content: space-between; align-items: center; width: min(var(--pw), 62vw); height: 2.75rem; padding-inline: 0.5rem; font-size: 0.6875rem; color: var(--fg-subtle); }
+  .wb-replay { min-height: 2.75rem; padding: 0 0.75rem; border-radius: 999px; border: 1px solid var(--border-strong); background-color: var(--surface); color: var(--fg-muted); font-family: var(--font-mono); font-size: 10.5px; }
   .wb-replay:hover { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 35%, transparent); }
   .wb-replay:active { transform: scale(0.96); }
-  @media (prefers-reduced-motion: reduce) {
-    .wb-replay { display: none; }
-  }
 
-  .wb-readout {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  /* ---- Mock screens: everything absolutely placed, sizes in cqw ---- */
+  .ms, .ann { position: absolute; inset: 0; pointer-events: none; }
+  .m { position: absolute; display: block; overflow: hidden; white-space: nowrap; font-size: 3.6cqw; line-height: 1.25; font-family: var(--font-sans); color: #111; }
+  .m-hero { background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%); border-radius: 0 0 6cqw 6cqw; }
+  .m-flat { background: #f4f4f6; }
+  .m-time { font-size: 3.3cqw; font-weight: 600; }
+  .m-white { color: #fff; }
+  .m-emoji { display: grid; place-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.28); font-size: 5.4cqw; }
+  .m-iconbtn { display: grid; place-items: center; border-radius: 999px; background: #fff; color: #111; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
+  .m-iconbtn :global(svg) { width: 5.4cqw; height: 5.4cqw; }
+  .m-title { font-size: 8cqw; font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; white-space: normal; }
+  .m-av { border-radius: 999px; background: #d4d4dc; }
+  .m-name { font-size: 4.4cqw; font-weight: 650; }
+  .m-sub { font-size: 3.5cqw; color: #55555f; }
+  .m-fine { font-size: 3.5cqw; color: #5b5b66; }
+  .m-low { color: #cfcfd6; }
+  .m-rowt { font-size: 4.4cqw; font-weight: 650; }
+  .m-info { display: grid; place-items: center; border-radius: 999px; border: 0.4cqw solid #55555f; color: #55555f; font-size: 3.4cqw; font-weight: 600; }
+  .m-info.m-ok { font-size: 4.4cqw; font-weight: 700; }
+  .m-line { background: #e6e6ea; }
+  .m-btn { display: grid; place-items: center; border-radius: 3.4cqw; font-size: 4cqw; font-weight: 600; }
+  .m-primary { background: #4f46e5; color: #fff; }
+  .m-ghost { background: #fff; color: #4f46e5; box-shadow: inset 0 0 0 0.5cqw #4f46e5; }
+  .m-home { border-radius: 999px; background: #111; opacity: 0.9; }
+
+  /* Layers: review cross-fades; slide clips; diff greys the before */
+  .ms-after { opacity: 0; transition: opacity 0.7s var(--ease-out); }
+  .ms-before { background: #fff; }
+  .ms-after { background: #fff; }
+  [data-phase="after"] .ms-after { opacity: 1; }
+
+  /* Annotations in the style of `screen kind: compare`: numbered circle + outline on the before, green check on the after */
+  .fd, .fx, .df { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); }
+  .fd { border: 0.5cqw solid #f5a524; border-radius: 2.2cqw; opacity: 0; transition: opacity 0.25s ease; }
+  .fd-suggest { border-color: #0090ff; border-style: dashed; }
+  .fd[data-on] { opacity: 1; }
+  .fd i, .fx i {
+    position: absolute;
+    left: -1.6cqw;
+    top: -3.6cqw;
     display: grid;
-    gap: 0.25rem;
-    font-size: 0.875rem;
-    color: var(--fg-muted);
-    width: min(300px, 76vw);
-  }
-  @media (min-width: 860px) { .wb-readout { width: 15rem; } }
-  .wb-readout-swarm { display: none; }
-  [data-mode="swarm"] .wb-readout-default { display: none; }
-  [data-mode="swarm"] .wb-readout-swarm { display: grid; }
-
-  .wb-readout li {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0.4375rem 0.625rem;
-    border-radius: 0.5rem;
-    transition: background-color 180ms ease;
-  }
-  .wb-readout-swarm li { display: block; padding: 0; }
-  .ro-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
-    width: 100%;
-    padding: 0.5rem 0.625rem;
-    border-radius: 0.5rem;
-    text-align: left;
-    transition: background-color 180ms ease, opacity 220ms ease;
-  }
-  .ro-row:hover, li[data-focus] .ro-row, li:is([data-st="comment"], [data-st="done"]) .ro-row { background-color: var(--surface-subtle); }
-  .ro-avatar {
-    flex: none;
-    display: inline-grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
-    margin-top: 1px;
-    border-radius: 999px 999px 999px 3px;
-    font-size: 9.5px;
+    min-width: 5cqw;
+    height: 5cqw;
+    border-radius: 999px;
+    background: #f5a524;
+    color: #fff;
+    font: 700 3cqw/1 var(--font-sans);
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 0.5cqw #fff;
   }
-  .ro-text { display: flex; flex-direction: column; gap: 0.0625rem; min-width: 0; flex: 1; line-height: 1.35; }
-  .ro-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .ro-name { font-weight: 600; color: var(--fg); font-size: 13px; }
-  .ro-status { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); }
-  .ro-finding { font-size: 13px; color: var(--fg-muted); }
-  .wb-readout b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .wb[data-mode="slide"] li[data-for="slide"],
-  .wb[data-mode="diff"] li[data-for="diff"],
-  .wb[data-mode="mask"] li[data-for="mask"] { background-color: var(--surface-subtle); }
+  .fd-suggest i { background: #0090ff; }
+  .fx { opacity: 0; transition: opacity 0.25s ease; }
+  .fx[data-on] { opacity: 1; }
+  .fx i { background: #30a46c; }
+  [data-phase="after"] .ann-before { opacity: 0; transition: opacity 0.25s ease; }
+  .ann-before { transition: opacity 0.25s ease; }
+  .ann-diff { opacity: 0; }
+  .df { background: rgba(229, 72, 77, 0.28); border: 0.4cqw solid #e5484d; border-radius: 2cqw; }
+
+  .wb-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+  .wb-handle { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 12px rgba(0, 0, 0, 0.18); pointer-events: none; display: none; }
+  .wb-knob { position: absolute; top: 50%; left: 50%; width: 2rem; height: 2rem; transform: translate(-50%, -50%); border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.22); background-image: linear-gradient(#111, #111), linear-gradient(#111, #111); background-size: 1.5px 0.7rem, 1.5px 0.7rem; background-position: calc(50% - 2.5px) 50%, calc(50% + 2.5px) 50%; background-repeat: no-repeat; }
+  .wb-range:focus-visible ~ .wb-handle .wb-knob { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+  [data-mode="slide"] .wb-screen { cursor: ew-resize; }
+  [data-mode="slide"] .wb-handle { display: block; }
+  [data-mode="slide"] .ms-after { opacity: 1; clip-path: inset(0 0 0 var(--split)); transition: none; }
+  [data-mode="slide"] .ann-after { clip-path: inset(0 0 0 var(--split)); }
+  [data-mode="slide"] .ann-before { opacity: 1; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+  [data-mode="slide"] .fx { opacity: 1; }
+  [data-mode="diff"] .ms-before { filter: grayscale(1); opacity: 0.3; }
+  [data-mode="diff"] .ms-after, [data-mode="diff"] .ann-before, [data-mode="diff"] .ann-after { opacity: 0; }
+  [data-mode="diff"] .ann-diff { opacity: 1; }
+  .wb[data-reset] *, .wb[data-reset] { transition: none !important; }
+
+  /* ---- Panels share one grid cell, so the tallest sets the height and tab switches never move anything ---- */
+  .wb-panels { display: grid; width: min(27rem, 100%); }
+  .wb-panel { grid-area: 1 / 1; visibility: hidden; opacity: 0; }
+  [data-mode="review"] .wb-panel[data-for="review"],
+  [data-mode="slide"] .wb-panel[data-for="slide"],
+  [data-mode="diff"] .wb-panel[data-for="diff"] { visibility: visible; opacity: 1; }
+  .ro-head { display: flex; justify-content: space-between; height: 1.5rem; margin: 0; padding-inline: 0.625rem; font-size: 11px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+  .wb-note { margin: 0; padding: 0.5rem 0.625rem; font-size: 13px; line-height: 1.5; color: var(--fg-muted); }
+  .ro-list { list-style: none; margin: 0; padding: 0; }
+  .ro { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) 3rem; align-items: center; gap: 0.5rem; height: 3.5rem; padding-inline: 0.625rem; border-radius: 0.5rem; transition: opacity 0.25s ease, background-color 0.25s ease; }
+  .ro-n { position: relative; width: 1.125rem; height: 1.125rem; border-radius: 999px; background: #f5a524; color: #fff; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ro-suggest .ro-n { background: #0090ff; }
+  .ro-n b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; transition: opacity 0.2s ease; }
+  .ro-n b:last-child { opacity: 0; }
+  .ro-t { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 12.5px; line-height: 1.3; color: var(--fg-muted); overflow-wrap: anywhere; }
+  .ro-t b { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--fg); margin-right: 0.25rem; }
+  .ro-s { text-align: right; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+  .ro[data-st="queued"] { opacity: 0.4; }
+  .ro[data-st="queued"] .ro-s::before { content: "queued"; }
+  .ro[data-st="running"] { background-color: var(--surface-subtle); }
+  .ro[data-st="running"] .ro-s::before { content: "looking"; }
+  .ro[data-st="found"] .ro-s::before { content: "found"; }
+  .ro[data-st="done"] .ro-s::before { content: "fixed"; color: var(--diff-green); }
+  .ro[data-st="done"] .ro-n { background: #30a46c; }
+  .ro[data-st="done"] .ro-n b:first-child { opacity: 0; }
+  .ro[data-st="done"] .ro-n b:last-child { opacity: 1; }
 </style>
 
 <script>
@@ -548,135 +250,98 @@ const agents = [
     const screen = root.querySelector<HTMLElement>(".wb-screen")!;
     const range = root.querySelector<HTMLInputElement>(".wb-range")!;
     const tabs = [...root.querySelectorAll<HTMLButtonElement>(".wb-mode")];
+    const fds = [...root.querySelectorAll<HTMLElement>(".fd")];
+    const fxs = [...root.querySelectorAll<HTMLElement>(".fx")];
+    const rows = [...root.querySelectorAll<HTMLElement>(".ro")];
+    const N = rows.length;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 
-    // ---------- Swarm ----------
-    const keys = [...root.querySelectorAll<HTMLElement>(".sw-agent")].map((el) => el.dataset.sw!);
-    const parts = (key: string) => root.querySelectorAll<HTMLElement>(`[data-sw="${key}"], [data-sw-item="${key}"]`);
-    const setState = (key: string, st: string) => parts(key).forEach((el) => (el.dataset.st = st));
-    // ms after each agent starts; agents start 900ms apart so the eye can follow one at a time
-    const script: [number, string][] = [[0, "glide"], [640, "select"], [1120, "comment"], [2500, "done"], [3900, "pinned"]];
-    let timers: number[] = [];
-
-    const finish = () => {
-      timers.forEach(clearTimeout);
-      timers = [];
-      keys.forEach((k) => setState(k, "pinned"));
+    const flag = (el: HTMLElement, on: boolean) => (on ? el.setAttribute("data-on", "") : el.removeAttribute("data-on"));
+    // Only attributes change, never the DOM, so nothing can reflow while it plays.
+    const frame = (phase: "before" | "after", found: boolean, fixed: boolean) => {
+      root.dataset.phase = phase;
+      fds.forEach((el) => flag(el, found));
+      fxs.forEach((el) => flag(el, fixed));
+      rows.forEach((r) => (r.dataset.st = fixed ? "done" : found ? "found" : "queued"));
     };
-
-    const play = () => {
-      timers.forEach(clearTimeout);
-      timers = [];
-      if (reduce.matches) return finish();
-      // snap back to the start without animating the rewind
-      root.dataset.swReset = "";
-      keys.forEach((k) => setState(k, "idle"));
+    const quiet = (fn: () => void) => {
+      root.dataset.reset = "";
+      fn();
       void root.offsetWidth;
-      delete root.dataset.swReset;
-      keys.forEach((k, i) =>
-        script.forEach(([t, st]) =>
-          timers.push(window.setTimeout(() => setState(k, st), 250 + i * 900 + t)),
-        ),
-      );
-      // Loop: hold the fixed screen ~1.5 s, then run again (tick waits while hidden or hovered).
-      timers.push(window.setTimeout(() => { due = true; tick(); }, 250 + (keys.length - 1) * 900 + 3900 + 1500));
+      delete root.dataset.reset;
     };
 
-    let due = true;
-    let visible = false;
-    let hovering = false;
-    let paused = false;
-    const tick = () => {
-      if (!due || paused || root.dataset.mode !== "swarm" || !visible || hovering || document.hidden) return;
-      due = false;
-      play();
+    // ---- Loop: play -> hold the finished after ~2.5 s -> reset -> play, only while visible ----
+    let timers: number[] = [];
+    let inView = false;
+    let looping = true; // false after a manual replay under reduced motion: play once, then rest
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    const stop = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
     };
+    const canRun = () => inView && !document.hidden && root.dataset.mode === "review";
 
-    const setFocus = (key?: string) => {
-      keys.forEach((k) => parts(k).forEach((el) => (k === key ? (el.dataset.focus = "") : delete el.dataset.focus)));
-      hovering = !!key;
-      tick();
-    };
-    for (const el of root.querySelectorAll<HTMLElement>("[data-sw-target], [data-sw-item]")) {
-      const key = el.dataset.swTarget ?? el.dataset.swItem!;
-      const hit = el.matches("[data-sw-item]") ? el.querySelector<HTMLElement>(".ro-row")! : el;
-      hit.addEventListener("mouseenter", () => setFocus(key));
-      hit.addEventListener("mouseleave", () => setFocus());
-      hit.addEventListener("focus", () => setFocus(key));
-      hit.addEventListener("blur", () => setFocus());
-    }
-    const playback = root.querySelector<HTMLButtonElement>("[data-sw-playback]")!;
-    playback.addEventListener("click", () => {
-      paused = !paused;
-      playback.textContent = paused ? "Replay demo" : "Pause demo";
-      if (paused) finish();
-      else {
-        due = true;
-        tick();
+    const cycle = (fromFound: boolean) => {
+      stop();
+      let t = 0;
+      if (fromFound) {
+        quiet(() => frame("before", true, false));
+        t = 1800; // first paint is the finished review; hold it, then fix
+      } else {
+        quiet(() => frame("before", false, false));
+        for (let i = 0; i < N; i++) {
+          at(300 + i * 380, () => (rows[i].dataset.st = "running"));
+          at(300 + i * 380 + 260, () => {
+            rows[i].dataset.st = "found";
+            flag(fds[i], true);
+          });
+        }
+        t = 300 + N * 380 + 1100;
       }
-    });
-    if (reduce.matches) finish();
-    reduce.addEventListener("change", () => {
-      if (reduce.matches) finish();
-      else {
-        due = true;
-        tick();
-      }
-    });
+      at(t, () => {
+        root.dataset.phase = "after";
+        for (let i = 0; i < N; i++)
+          at(i * 110, () => {
+            rows[i].dataset.st = "done";
+            flag(fxs[i], true);
+          });
+      });
+      const end = t + N * 110 + 700 + 2500;
+      at(end, () => {
+        if (looping && !reduce.matches && canRun()) cycle(false);
+      });
+    };
+    const resume = () => {
+      if (reduce.matches) return;
+      if (canRun()) cycle(true);
+      else stop();
+    };
 
-    // Run only while the phone is on screen and the tab is visible.
-    new IntersectionObserver((entries) => {
-      visible = entries.some((e) => e.isIntersecting);
-      tick();
-    }, { threshold: 0.75 }).observe(screen);
-    document.addEventListener("visibilitychange", tick);
-
-    // ---------- Slide / Diff / Mask ----------
+    // ---- Slide ----
     const setSplit = (pct: number) => {
-      // Clamp within [6, 94] so the circular knob never clips against the rounded phone bezel.
       const v = Math.max(6, Math.min(94, pct));
       root.style.setProperty("--split", `${v}%`);
       range.value = String(Math.round(v));
     };
-
-    let touched = false;
-    let swept = false;
-    // One gentle sweep the first time Slide opens, so visitors see the phone is scrubbable.
-    const sweepOnce = () => {
-      if (swept || touched || reduce.matches) return;
-      swept = true;
-      let start = 0;
-      const sweep = (now: number) => {
-        if (touched || root.dataset.mode !== "slide") return;
-        start ||= now;
-        const t = Math.min(1, (now - start) / 1600);
-        setSplit(50 + Math.sin((1 - Math.pow(1 - t, 3)) * Math.PI * 2) * 22);
-        if (t < 1) requestAnimationFrame(sweep);
-      };
-      requestAnimationFrame(sweep);
-    };
-
     const setMode = (mode: string) => {
       root.dataset.mode = mode;
-      setFocus();
       tabs.forEach((t) => {
-        const selected = t.dataset.mode === mode;
-        t.setAttribute("aria-selected", String(selected));
-        t.tabIndex = selected ? 0 : -1;
+        const on = t.dataset.mode === mode;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
       });
       range.disabled = mode !== "slide";
-      if (mode === "swarm") {
-        due = true;
-        return tick();
-      }
-      if (timers.length) finish();
-      if (mode === "slide") sweepOnce();
+      stop();
+      if (mode === "review") {
+        if (reduce.matches) quiet(() => frame("after", false, true));
+        else resume();
+      } else quiet(() => frame("before", true, true));
     };
-
     tabs.forEach((t, i) => {
       t.addEventListener("click", () => setMode(t.dataset.mode!));
       t.addEventListener("keydown", (e) => {
-        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!step) return;
         e.preventDefault();
         const next = tabs[(i + step + tabs.length) % tabs.length];
@@ -685,11 +350,24 @@ const agents = [
       });
     });
 
-    range.addEventListener("input", () => {
-      touched = true;
-      setSplit(Number(range.value));
+    root.querySelector<HTMLButtonElement>("[data-wb-replay]")!.addEventListener("click", () => {
+      if (root.dataset.mode !== "review") setMode("review");
+      looping = !reduce.matches;
+      cycle(false);
     });
 
+    // Reduced motion: the finished "after", static; Replay plays it once.
+    if (reduce.matches) quiet(() => frame("after", false, true));
+    reduce.addEventListener("change", () => (reduce.matches ? (stop(), quiet(() => frame("after", false, true))) : ((looping = true), resume())));
+
+    new IntersectionObserver((entries) => {
+      const was = inView;
+      inView = entries.some((e) => e.isIntersecting);
+      if (inView !== was) resume();
+    }, { threshold: 0.4 }).observe(screen);
+    document.addEventListener("visibilitychange", resume);
+
+    range.addEventListener("input", () => setSplit(Number(range.value)));
     const fromEvent = (e: PointerEvent) => {
       const r = screen.getBoundingClientRect();
       setSplit(((e.clientX - r.left) / r.width) * 100);
@@ -697,27 +375,19 @@ const agents = [
     let dragging = false;
     screen.addEventListener("dragstart", (e) => e.preventDefault());
     screen.addEventListener("pointerdown", (e) => {
-      if (root.dataset.mode !== "slide") return;
-      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (root.dataset.mode !== "slide" || (e.pointerType === "mouse" && e.button !== 0)) return;
       e.preventDefault();
-      touched = true;
       dragging = true;
       try { screen.setPointerCapture(e.pointerId); } catch {}
       fromEvent(e);
       range.focus({ preventScroll: true });
     });
-    screen.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      e.preventDefault();
-      fromEvent(e);
-    });
+    screen.addEventListener("pointermove", (e) => dragging && (e.preventDefault(), fromEvent(e)));
     const stopDrag = (e: PointerEvent) => {
-      if (!dragging) return;
       dragging = false;
       try { if (screen.hasPointerCapture(e.pointerId)) screen.releasePointerCapture(e.pointerId); } catch {}
     };
     screen.addEventListener("pointerup", stopDrag);
     screen.addEventListener("pointercancel", stopDrag);
-    screen.addEventListener("lostpointercapture", () => { dragging = false; });
   }
 </script>

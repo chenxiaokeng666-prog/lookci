@@ -143,7 +143,7 @@
   .rail-frame { max-width: 72rem; margin-inline: auto; }
   .rail-band { border-bottom: 1px solid var(--rail); }
   .wrap { max-width: 68rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
-  .section { padding-block: clamp(4.5rem, 11vw, 8rem); }
+  .section { padding-block: clamp(3.5rem, 9vw, 6rem); }
 
   .eyebrow {
     font-family: var(--font-mono);
@@ -166,6 +166,7 @@
     background-size: 16px 16px;
   }
   .well-stage { background-color: var(--well); border: 1px solid var(--border); }
+  .shot { display: block; width: 100%; height: auto; border-radius: 0.75rem; box-shadow: 0 0 0 1px var(--border-strong); }
   .code-frame {
     color-scheme: dark;
     background-color: var(--code-bg);
