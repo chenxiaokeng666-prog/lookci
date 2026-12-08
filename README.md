@@ -18,7 +18,7 @@ Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude
 
 ## See it catch a regression
 
-A real run on a Flutter app (Pocketify) in the iOS Simulator. A button label changed from "Let's go" to "Let's start". lookci marks the screen CHANGED and names the exact text change; the other three screens stay unchanged. In a 50-run stability check on the same four screens, it reported 0 false diffs out of 200.
+A real run on a Flutter app (Pocketify) in the iOS Simulator. A button label changed from "Let's go" to "Let's start". lookci marks the screen CHANGED and names the exact text change; the other three screens stay unchanged. In a 50-run stability check on the same four screens, it reported [0 false diffs out of 200](https://github.com/ychetra/lookci/issues/1#issuecomment-7509278034).
 
 <img src="docs/assets/demo-regression.gif" alt="Baseline, changed build and diff of the Pocketify welcome screen: the button text changed from Let's go to Let's start, and lookci reports hello CHANGED, pixels 0.10%, 1 semantic change" width="760">
 
