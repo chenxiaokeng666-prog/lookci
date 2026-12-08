@@ -20,13 +20,14 @@ const hierarchy = JSON.stringify({
 });
 
 /** Fake Mac: records every simctl/git/maestro call and answers deterministically. */
-function fakeMac(changedFiles = "", opts: { failRun?: boolean } = {}) {
+function fakeMac(changedFiles = "", opts: { failRun?: boolean; sims?: unknown; launchctl?: Record<string, string> } = {}) {
   const calls: string[] = [];
   let closed = 0;
   const exec: Exec = async (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
     const a = args.join(" ");
-    if (cmd === "xcrun" && a.startsWith("simctl list")) return JSON.stringify(simList);
+    if (cmd === "xcrun" && a.startsWith("simctl list")) return JSON.stringify(opts.sims ?? simList);
+    if (cmd === "xcrun" && a.startsWith("simctl spawn ")) return opts.launchctl?.[args[2]!] ?? "";
     if (cmd === "xcrun" && a.includes(" io ")) await writeFile(args.at(-1)!, png(10, 10, [255, 255, 255]));
     if (cmd === "xcodebuild") return "Xcode 16.2\nBuild version 16C5032a\n";
     if (cmd === "sw_vers") return "15.2\n";
@@ -167,4 +168,30 @@ test("empty selections and flows without screenshots fail before touching the si
   await writeFile(join(dir, "flows", "home.yml"), "appId: x\n---\n- launchApp\n");
   await assert.rejects(capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, {}), /takeScreenshot/);
   assert.deepEqual(mac.calls.filter((c) => c.startsWith("xcrun") || c.startsWith("maestro")), []);
+});
+
+test("a Maestro driver left on another booted simulator fails fast: it owns port 22087, so taps would hit the wrong device", async () => {
+  const { dir, config, store } = await project();
+  const sims = {
+    devices: {
+      "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [
+        { udid: "U1", name: "iPhone 16", state: "Booted", isAvailable: true },
+        { udid: "U2", name: "iPhone 16e", state: "Booted", isAvailable: true },
+        { udid: "U3", name: "iPad", state: "Booted", isAvailable: true },
+      ],
+    },
+  };
+  const driver = "123\t0\tUIKitApplication:dev.mobile.maestro-driver-iosUITests.xctrunner[ab12][rb-legacy]\n";
+  const mac = fakeMac("", { sims, launchctl: { U2: driver, U3: "1\t0\tcom.apple.Preferences\n" } });
+  await assert.rejects(
+    capture({ config, store, exec: mac.exec, openMaestro: mac.openMaestro, cwd: dir }, {}),
+    /another booted simulator "iPhone 16e" \(U2\)[\s\S]*xcrun simctl terminate U2 dev\.mobile\.maestro-driver-iosUITests\.xctrunner/,
+  );
+  assert.ok(!mac.calls.some((c) => c.startsWith("maestro.open") || c.includes("simctl install")), mac.calls.join("\n"));
+  await assert.rejects(store.readRun(), /No finished runs/);
+
+  // The driver on the target device itself is fine (Maestro reuses it).
+  const own = fakeMac("", { sims, launchctl: { U1: driver } });
+  const s = await capture({ config, store, exec: own.exec, openMaestro: own.openMaestro, cwd: dir }, {});
+  assert.equal((await store.readRun()).runId, s.runId);
 });

@@ -98,3 +98,19 @@ test("unknown command prints usage and exits 2", () => {
   assert.equal(r.code, 2);
   assert.match(r.out, /Usage: lookci/);
 });
+
+test("after a failed capture, diff/audit/review/accept refuse the stale run instead of reporting it as current", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  await store.writeScreen(r1, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  assert.equal(run(dir, "accept").code, 0);
+  await store.createRun({ fingerprint: fp, partial: false }); // capture that failed mid-flow
+  for (const cmd of ["diff", "audit", "review", "accept"]) {
+    const r = run(dir, cmd);
+    assert.equal(r.code, 1, `${cmd}: ${r.out}`);
+    assert.match(r.out, /latest capture .* did not finish/, cmd);
+  }
+  assert.equal(run(dir, "diff", "--run", r1).code, 0);
+});

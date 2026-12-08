@@ -14,6 +14,8 @@ import { samePixels } from "./pixel.ts";
 import { settle } from "./settle.ts";
 import { maskRects, pngWidth, type Store } from "./store.ts";
 
+const MAESTRO_DRIVER = "dev.mobile.maestro-driver-iosUITests.xctrunner";
+
 export type Exec = (cmd: string, args: string[]) => Promise<string>;
 
 export const realExec: Exec = (cmd, args) =>
@@ -64,8 +66,18 @@ export async function capture(
   const unknown = [...(wanted ?? [])].filter((s) => !all.includes(s));
   if (unknown.length) throw new Error(`Unknown screen(s): ${unknown.join(", ")}. Flows define: ${[...all].sort().join(", ")}`);
 
-  const device = pickDevice(JSON.parse(await exec("xcrun", ["simctl", "list", "devices", "available", "-j"])) as SimList, config.device.ios);
+  const sims = JSON.parse(await exec("xcrun", ["simctl", "list", "devices", "available", "-j"])) as SimList;
+  const device = pickDevice(sims, config.device.ios);
   const { udid } = device;
+  // Maestro's iOS driver listens on fixed port 22087: one left on another booted simulator answers
+  // taps and hierarchy reads for that device while screenshots come from ours.
+  for (const other of Object.values(sims.devices).flat().filter((d) => d.state === "Booted" && d.udid !== udid)) {
+    if ((await exec("xcrun", ["simctl", "spawn", other.udid, "launchctl", "list"])).includes(MAESTRO_DRIVER))
+      throw new Error(
+        `Maestro's driver is running on another booted simulator "${other.name}" (${other.udid}) and holds port 22087, so taps would reach that device instead of "${device.name}". ` +
+          `Stop it with \`xcrun simctl terminate ${other.udid} ${MAESTRO_DRIVER}\` (or shut that simulator down), then capture again.`,
+      );
+  }
   if (!device.booted) {
     await exec("xcrun", ["simctl", "boot", udid]);
     await exec("xcrun", ["simctl", "bootstatus", udid, "-b"]);
