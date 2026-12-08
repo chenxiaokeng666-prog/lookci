@@ -30,8 +30,8 @@ const card = (id: string, y: number, label: string, price: string, body: Partial
 // Benefit rows: a drawn icon (decoration) and one line of text, 34 pt apart.
 const ROW_Y = [42.4, 46.4, 50.35];
 const benefits = (third: string, w = 78.7): El[] => ["Unlimited plans and routines", "Reminders that adapt to your day", third].flatMap((t, i) => [
-  { id: `bi${i + 1}`, c: `m-bi m-bi${i + 1}`, x: 6, y: ROW_Y[i], w: 6.6, h: 3.04 },
-  { id: `bt${i + 1}`, c: "m-bt", x: 15.3, y: ROW_Y[i], w: i === 2 ? w : 78.7, h: 3.04, t, a: ["text", t] },
+  { id: `bi${i + 1}`, c: `m-bi m-bi${i + 1}`, x: 6, y: ROW_Y[i]!, w: 6.6, h: 3.04 },
+  { id: `bt${i + 1}`, c: "m-bt", x: 15.3, y: ROW_Y[i]!, w: i === 2 ? w : 78.7, h: 3.04, t, a: ["text", t] },
 ]);
 
 const OVERFLOW = "Every plan on every device, synced as you go. Billed yearly after your 7-day free trial ends, unless you cancel in Settings before it is over.";

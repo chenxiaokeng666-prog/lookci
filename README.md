@@ -10,7 +10,7 @@ Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude
 
 [Website](https://ychetra.github.io/lookci/) · [Docs](https://ychetra.github.io/lookci/docs/) · [MCP setup](https://ychetra.github.io/lookci/docs/mcp/) · [Discussions](https://github.com/ychetra/lookci/discussions)
 
-<img src="site/public/og.png" alt="lookci: baseline screen next to the changed screen, with the changed stats highlighted in red" width="760">
+<img src="docs/assets/swarm-review.gif" alt="The lookci agent swarm reviewing a staged paywall screen: 11 checks find 9 issues (truncated title, placeholder name, clipped text, overlapping Skip button, low-contrast fine print, small tap target, home-indicator inset, emoji icon, gradient suggestion); agents fix them one by one and the clean screen reviews to 0 findings" width="628">
 
 </div>
 
