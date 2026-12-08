@@ -36,6 +36,7 @@
 ## Spikes
 
 - **S1 — a11y tree at screenshot instant:** ✅ **RESOLVED (D15).** Full measurements and verified checkboxes in `04-spike-s1-a11y-capture.md`. Real fixtures committed in `test/fixtures/`.
+- **S2 — Android capture parity (D21):** ✅ **RESOLVED.** Commands, timings and the 4-screen end-to-end on Journaly in `09-spike-s2-android.md`. System UI windows are stripped and roles come from `class`; the D9 50-run gate is not yet run on Android.
 
 ## Open (next rounds)
 

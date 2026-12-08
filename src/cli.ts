@@ -15,7 +15,7 @@ import { auditRun, compareRun, openStore, type Store } from "./store.ts";
 const USAGE = `Usage: lookci <command> [options]
 
   init                               write an example lookci.yml
-  capture [--screens a,b] [--affected <git-ref>]
+  capture [--screens a,b] [--affected <git-ref>] [--platform ios|android]
                                      run flows on the simulator, store screens
   diff [--run <id>] [--json]         compare with baselines (exit 1 on any change)
   review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,
@@ -31,7 +31,7 @@ Exit codes: 0 = success/no changes or findings; 1 = changes or findings; 2 = err
 const str = { type: "string" } as const;
 const OPTIONS = {
   init: {},
-  capture: { screens: str, affected: str },
+  capture: { screens: str, affected: str, platform: str },
   diff: { run: str, json: { type: "boolean" as const } },
   review: { run: str, screens: str, check: str },
   audit: { run: str, json: { type: "boolean" as const } },
@@ -97,7 +97,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check", string>> & { json?: boolean };
+    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform", string>> & { json?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
@@ -111,7 +111,9 @@ async function main(argv: string[]): Promise<number | "serving"> {
       return 0;
     case "capture": {
       const screens = list(values.screens);
-      const req = { ...(screens && { screens }), ...(values.affected !== undefined && { affectedSince: values.affected }) };
+      if (values.platform !== undefined && values.platform !== "ios" && values.platform !== "android") throw new Error("--platform must be ios or android");
+      const platform = values.platform as "ios" | "android" | undefined; // checked above
+      const req = { ...(screens && { screens }), ...(values.affected !== undefined && { affectedSince: values.affected }), ...(platform && { platform }) };
       console.log(captureText(await capture({ config: await loadConfig(), store }, req)));
       return 0;
     }

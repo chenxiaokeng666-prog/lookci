@@ -1,6 +1,6 @@
 // Deterministic checks over one stored capture (docs/06-ux-cases.md). lookci finds; the coding agent fixes (D3, D11).
 import {
-  auditA11y, BOTTOM_BAND_PT, clippedElements, copySlop, flatten, INTERACTIVE_ROLES, insetViolations, leaves, overlappingTargets, TOP_BAND_PT,
+  auditA11y, clippedElements, copySlop, flatten, INTERACTIVE_ROLES, insetViolations, leaves, overlappingTargets, targetMinAt,
   type A11yElement, type A11yNode, type Frame,
 } from "./a11y.ts";
 import { PNG } from "pngjs";
@@ -48,7 +48,8 @@ function a11yFindings(screen: string, tree: A11yNode): Finding[] {
     const base = { check: "a11y" as const, screen, rect: rectOf(el.frame) };
     if (rule === "missing-label") return { ...base, severity: "error" as const, note: elementNote(el, " has no label") };
     if (rule === "small-target") {
-      return { ...base, severity: "warn" as const, note: elementNote(el, ` target ${Math.round(el.frame.width)}×${Math.round(el.frame.height)} pt, under 44`) };
+      const unit = tree.platform === "android" ? "dp" : "pt";
+      return { ...base, severity: "warn" as const, note: elementNote(el, ` target ${Math.round(el.frame.width)}×${Math.round(el.frame.height)} ${unit}, under ${targetMinAt(tree, el.frame)}`) };
     }
     return { ...base, severity: "warn" as const, note: elementNote(el, " looks truncated") };
   });
@@ -124,8 +125,9 @@ const at = (el: A11yElement, check: Check, screen: string, severity: Severity, n
   ({ check, screen, rect: rectOf(el.frame), severity, note });
 
 function insetFindings(screen: string, tree: A11yNode): Finding[] {
-  return insetViolations(tree).map(({ element: el, band }) => at(el, "insets", screen, "warn", elementNote(
-    el, band === "top" ? ` sits in the top ${TOP_BAND_PT} pt (status bar)` : ` sits in the bottom ${BOTTOM_BAND_PT} pt (home indicator)`,
+  const unit = tree.platform === "android" ? "dp" : "pt";
+  return insetViolations(tree).map(({ element: el, band, size }) => at(el, "insets", screen, "warn", elementNote(
+    el, band === "top" ? ` sits in the top ${Math.round(size)} ${unit} (status bar)` : ` sits in the bottom ${Math.round(size)} ${unit} (${tree.platform === "android" ? "gesture bar" : "home indicator"})`,
   )));
 }
 
@@ -254,6 +256,8 @@ const storedTree: z.ZodType<A11yNode> = z.object({
   value: z.string().optional(),
   frame: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
   children: z.array(z.lazy(() => storedTree)).optional(),
+  platform: z.literal("android").optional(),
+  insets: z.object({ top: z.number(), bottom: z.number() }).optional(),
 });
 
 type SkippedChecks = Partial<Record<

@@ -87,7 +87,7 @@ test("captures every screen: boots, pins determinism, reuses one Maestro session
   assert.equal(mac.closed, 1);
   const run = await store.readRun(s.runId);
   assert.equal(run.partial, false);
-  assert.equal(run.fingerprint.xcode, "16.2");
+  assert.ok(run.fingerprint.platform === "ios" && run.fingerprint.xcode === "16.2");
   assert.match((await readFile(join(store.root, "runs", s.runId, "settings.a11y.json"), "utf8")), /"width": 10/);
 });
 

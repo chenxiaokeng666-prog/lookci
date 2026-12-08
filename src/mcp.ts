@@ -7,7 +7,7 @@ import { formatAudit, formatDiff } from "./report.ts";
 import { CHECKS, annotatedScreen, compareScreen, reviewRun, formatReview } from "./review.ts";
 import { auditRun, compareRun, CONCERNS, type Store } from "./store.ts";
 
-export type CaptureRequest = { screens?: string[]; affectedSince?: string };
+export type CaptureRequest = { screens?: string[]; affectedSince?: string; platform?: "ios" | "android" };
 export type CaptureSummary = { runId: string; screens: { key: string; stable: boolean }[]; note?: string };
 
 export type ServerDeps = {
@@ -56,10 +56,11 @@ export function createServer(deps: ServerDeps): McpServer {
     "capture",
     {
       description:
-        "Capture app screens on the iOS simulator (runs the project's Maestro flows with deterministic settings). Call after changing UI, before `diff`. Prefer `affectedSince` (a git ref) or `screens` to keep it fast.",
+        "Capture app screens on the iOS simulator or Android emulator (runs the project's Maestro flows with deterministic settings). Call after changing UI, before `diff`. Prefer `affectedSince` (a git ref) or `screens` to keep it fast.",
       inputSchema: {
         screens: z.array(z.string()).optional().describe("Only these screen names"),
         affectedSince: z.string().optional().describe("Git ref; capture screens mapped to files changed since it (lookci.yml `affected`)"),
+        platform: z.enum(["ios", "android"]).optional().describe("Default: the only platform in lookci.yml, else ios"),
       },
     },
     guard(async (args) => text(captureText(await deps.capture(args)))),
