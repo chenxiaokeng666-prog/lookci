@@ -18,14 +18,16 @@ const {
 const site = Astro.site ?? Astro.url;
 const canonical = new URL(Astro.url.pathname.replace(/\/?$/, "/"), site).href;
 const ogImage = new URL(withBase("/og.png"), site).href;
-const jsonLd = JSON.stringify({
+const homeUrl = new URL(withBase("/"), site).href;
+// One product entry, on the home page only, so docs pages don't describe a second app.
+const jsonLd = activeNav === "home" && JSON.stringify({
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "lookci",
   applicationCategory: "DeveloperApplication",
   operatingSystem: "macOS",
   description,
-  url: canonical,
+  url: homeUrl,
   license: "https://www.apache.org/licenses/LICENSE-2.0",
   codeRepository: "https://github.com/ychetra/lookci",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -50,7 +52,7 @@ const jsonLd = JSON.stringify({
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <link rel="canonical" href={canonical} />
-    <script type="application/ld+json" set:html={jsonLd} />
+    {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
     <link rel="icon" type="image/svg+xml" href={withBase("/favicon.svg")} />
     <title>{title}</title>
     <script is:inline>

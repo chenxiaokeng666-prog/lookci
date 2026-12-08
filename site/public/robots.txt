@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://ychetra.github.io/lookci/sitemap.xml
