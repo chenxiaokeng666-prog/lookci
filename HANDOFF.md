@@ -30,7 +30,7 @@ npm --prefix site run check
 npm --prefix site run dev
 ```
 
-Open the local URL printed by Astro. For live capture, follow the [CLI and MCP quickstart](README.md#quickstart-from-source) with Xcode, an iOS Simulator, Maestro, and a simulator build of your app. Use a local `lookci.yml` based on the [example config](examples/lookci.yml). Create a baseline for the new machine's simulator fingerprint. Runtime captures and baselines belong in the app checkout's ignored `.lookci/` directory.
+Open the local URL printed by Astro. For live capture, follow the [CLI and MCP quickstart](README.md#quickstart) with Xcode, an iOS Simulator, Maestro, and a simulator build of your app. Use a local `lookci.yml` based on the [example config](examples/lookci.yml). Create a baseline for the new machine's simulator fingerprint. Runtime captures and baselines belong in the app checkout's ignored `.lookci/` directory.
 
 ## Start here
 
