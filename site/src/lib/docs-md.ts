@@ -1,5 +1,5 @@
 // Markdown renderings of the docs and guides, built from the same data as the pages.
-import { bars, benchEnv, benchNote, checks, commands, concerns, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, screenKinds, skillSummary, tools, ymlCopy } from "./docs-content";
+import { bars, benchEnv, benchNote, checks, commands, concerns, designChoices, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, screenKinds, skillSummary, tools, ymlCopy } from "./docs-content";
 import { guides, type Guide } from "./guides";
 import { CANONICAL, INSTALL, REPO, SETUP_PROMPT, agentCommands } from "./setup";
 
@@ -99,6 +99,12 @@ ${checks.map((c) => `- \`${c.name}\` (${c.sev}): ${c.fires}`).join("\n")}
 ${modes.map((m) => `- **${m.name}** (${m.tag}): ${m.how}`).join("\n")}
 
 ${modeNote}
+
+### Design choices
+
+${designChoices.what}
+
+${designChoices.when.map(([m, w]) => `- **${m}**: ${w}`).join("\n")}
 
 ## SKILL.md
 

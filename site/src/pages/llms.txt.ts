@@ -14,7 +14,7 @@ lookci captures real iOS app screens from your Maestro flows, compares pixels an
 ## Docs
 
 - [Docs](${u("/docs/index.md")}): quickstart, CLI, lookci.yml, modes, review checks, determinism
-- [MCP](${u("/docs/mcp.md")}): setup for Claude Code, Codex, Antigravity, Cursor and VS Code; tools and screen kinds
+- [MCP](${u("/docs/mcp.md")}): setup for Claude Code, Codex, Antigravity, Cursor and VS Code; tools, screen kinds, modes and design choices
 
 ## Guides
 
