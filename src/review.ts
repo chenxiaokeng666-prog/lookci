@@ -200,7 +200,7 @@ export async function reviewRun(store: Store, opts: { runId?: string; masks?: st
   const skipped: SkippedChecks = {};
   const skip = (reason: keyof SkippedChecks, screen: string) => (skipped[reason] ??= []).push(screen);
   for (const screen of (opts.screens ? [...new Set(opts.screens)] : Object.keys(run.screens)).sort()) {
-    verdicts[screen] = await store.readVerdicts(run.runId, screen);
+    verdicts[screen] = await store.readVerdicts(run.runId, screen, opts.masks);
     const tree = await store.readScreen(run.runId, screen, "a11y")
       .then((json) => storedTree.parse(JSON.parse(json.toString("utf8"))))
       .catch(() => undefined);

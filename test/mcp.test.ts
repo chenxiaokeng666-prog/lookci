@@ -154,7 +154,7 @@ test("review slices by screens and checks; an unknown screen is an error, not an
   assert.match(textOf(r), /has no screen\(s\): nope/);
 });
 
-test("review caches swarm verdicts by screen content (PNG + tree + baseline) per concern", async () => {
+test("review caches swarm verdicts by screen content (PNG + tree + baseline + masks) per concern", async () => {
   const { store, runId, call, textOf } = await connect();
   const saved = textOf(await call("review", { runId, checks: ["copy"], verdicts: [{ screen: "home", concern: "buttons", note: "Save sits\nunder the fold" }] }));
   assert.match(saved, /^cached  home  buttons  Save sits\\nunder the fold$/m);
@@ -172,6 +172,10 @@ test("review caches swarm verdicts by screen content (PNG + tree + baseline) per
   assert.doesNotMatch(textOf(await call("review", { checks: ["copy"] })), /cached/);
   assert.equal((await call("review", { runId, verdicts: [{ screen: "home", concern: "vibes", note: "x" }] })).isError, true);
   assert.equal((await call("review", { runId, verdicts: [{ screen: "../x", concern: "copy", note: "x" }] })).isError, true);
+  // Changing the masks changes the diff the verdict judged: a miss.
+  await store.writeVerdict(moved, "home", "visual", "fine", ["clock"]);
+  assert.equal((await store.readVerdicts(moved, "home", ["clock"])).visual, "fine");
+  assert.equal((await store.readVerdicts(moved, "home", [])).visual, undefined);
   // Verdicts pin the run they judged: without runId a newer run could take them.
   const unpinned = await call("review", { verdicts: [{ screen: "home", concern: "copy", note: "x" }] });
   assert.equal(unpinned.isError, true);

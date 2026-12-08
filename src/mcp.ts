@@ -117,8 +117,8 @@ export function createServer(deps: ServerDeps): McpServer {
     },
     guard(async (args) => {
       if (args.verdicts?.length && !args.runId) throw new Error("Pass runId with verdicts, so they attach to the run that was judged");
-      for (const v of args.verdicts ?? []) await store.writeVerdict(args.runId, v.screen, v.concern, v.note);
       const config = await deps.getConfig();
+      for (const v of args.verdicts ?? []) await store.writeVerdict(args.runId, v.screen, v.concern, v.note, config?.determinism.masks);
       const r = await reviewRun(store, { runId: args.runId, masks: config?.determinism.masks, screens: args.screens, checks: args.checks });
       return text(formatReview(r.findings, r.skipped, r.partial, r));
     }),

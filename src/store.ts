@@ -190,27 +190,27 @@ export function openStore(root = ".lookci") {
       );
     },
 
-    /** Hash of what a verdict judged: current PNG, a11y tree and baseline PNG ("none" when absent). */
+    /** Hash of what a verdict judged: current PNG, a11y tree, baseline PNG ("none" when absent) and the masks the diff used. */
     // shortcut: hashes raw content, so a screen with a masked live region (clock, counter) never hits the cache; hash masked content when that matters.
-    async verdictKey(runId: string | undefined, key: string): Promise<string> {
+    async verdictKey(runId: string | undefined, key: string, masks: readonly string[] = []): Promise<string> {
       const meta = await finishedRun(runId);
       if (!Object.hasOwn(meta.screens, check("screen", key))) throw new Error(`Run ${meta.runId} has no screen "${key}"`);
       const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
       const baseline = await readFile(join(baseDir(meta.fingerprintId), `${key}.png`)).then(sha, () => "none");
-      const parts = [sha(await store.readScreen(meta.runId, key, "current")), sha(await store.readScreen(meta.runId, key, "a11y")), baseline];
+      const parts = [sha(await store.readScreen(meta.runId, key, "current")), sha(await store.readScreen(meta.runId, key, "a11y")), baseline, sha(JSON.stringify([...masks].sort()))];
       return sha(parts.join(":"));
     },
 
-    async writeVerdict(runId: string | undefined, key: string, concern: Concern, note: string): Promise<void> {
+    async writeVerdict(runId: string | undefined, key: string, concern: Concern, note: string, masks: readonly string[] = []): Promise<void> {
       if (!CONCERNS.includes(concern)) throw new Error(`Unknown concern ${JSON.stringify(concern)}`);
-      const dir = join(root, "verdicts", await store.verdictKey(runId, key));
+      const dir = join(root, "verdicts", await store.verdictKey(runId, key, masks));
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, `${concern}.txt`), note);
     },
 
     /** Cached verdicts for this exact screen content; an unreadable screen has none. */
-    async readVerdicts(runId: string | undefined, key: string): Promise<Partial<Record<Concern, string>>> {
-      const hash = await store.verdictKey(runId, key).catch(() => undefined);
+    async readVerdicts(runId: string | undefined, key: string, masks: readonly string[] = []): Promise<Partial<Record<Concern, string>>> {
+      const hash = await store.verdictKey(runId, key, masks).catch(() => undefined);
       const out: Partial<Record<Concern, string>> = {};
       if (!hash) return out;
       for (const c of CONCERNS) {
