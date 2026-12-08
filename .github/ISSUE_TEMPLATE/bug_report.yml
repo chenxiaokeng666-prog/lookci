@@ -21,6 +21,11 @@ body:
     attributes:
       label: Output
       description: The error or JSON output. Attach the PNGs if a diff or review looks wrong.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag in screenshots of the problem (the captured PNGs, review.html, or the terminal). It helps us see it without reproducing it.
   - type: input
     id: env
     attributes:

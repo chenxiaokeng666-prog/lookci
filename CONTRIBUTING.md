@@ -4,7 +4,7 @@ Issues and pull requests are welcome. Spotted a wrong diff, a flaky capture, a c
 
 ## Report an issue
 
-- **Bug:** use the *Bug report* template. Include your platform (macOS, Xcode and iOS simulator versions; Android is not supported yet), the command you ran, and the output. Attach the PNGs if a diff looks wrong.
+- **Bug:** use the *Bug report* template. Include your platform (macOS, Xcode and iOS simulator versions; Android is not supported yet), the command you ran, and the output. Add screenshots of the problem (the PNGs, `review.html`, or the terminal) so we can see it without reproducing it.
 - **Idea:** use the *Feature request* template and describe the problem before the solution.
 - **Security hole:** do not open a public issue. See [SECURITY.md](SECURITY.md).
 
@@ -21,7 +21,8 @@ Issues and pull requests are welcome. Spotted a wrong diff, a flaky capture, a c
 3. Keep the change small and focused: one fix or feature per PR.
 4. Add or update a test in `test/` for any behaviour change. Bug fixes start with a test that fails without the fix.
 5. Keep the output deterministic. The same inputs must give the same result on every run (see *How it stays deterministic* in the [README](README.md)).
-6. Open the PR against `main` and fill in the template. CI runs typecheck, tests and build on every PR.
+6. Show proof in the PR: **before and after**. For anything visual (a diff, `review.html`, a capture), add the screenshots or PNGs. For CLI or MCP changes, paste the command and its output on `main` and on your branch. A reviewer should see the fix without running it.
+7. Open the PR against `main` and fill in the template. CI runs typecheck, tests and build on every PR.
 
 A maintainer reviews every PR. We merge it when CI is green and the change fits the project. If it doesn't fit, we explain why.
 
