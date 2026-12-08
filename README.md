@@ -74,6 +74,8 @@ lookci review          # local HTML page with baseline / current / diff
 | `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only) |
 | `mcp` | MCP server on stdio |
 
+**Exit codes:** `0` means success (no changes or findings for `diff` or `audit`), `1` means changes or findings, and `2` means an error.
+
 See [`examples/lookci.yml`](examples/lookci.yml) for every config field, and [`examples/github-actions.yml`](examples/github-actions.yml) for a CI workflow on a macOS runner.
 
 `diff --json` prints the `runId` and a `results` array in screen-name order.

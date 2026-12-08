@@ -21,6 +21,8 @@ const USAGE = `Usage: lookci <command> [options]
   audit [--run <id>]                 accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
   mcp                                MCP server on stdio, for coding agents
+
+Exit codes: 0 = success/no changes or findings; 1 = changes or findings; 2 = error.
 `;
 
 const str = { type: "string" } as const;
@@ -148,6 +150,6 @@ main(process.argv.slice(2)).then(
   },
   (e: unknown) => {
     console.error(`lookci: ${e instanceof Error ? e.message : String(e)}`);
-    process.exitCode = 1;
+    process.exitCode = 2;
   },
 );

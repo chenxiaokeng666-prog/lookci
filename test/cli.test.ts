@@ -24,7 +24,7 @@ test("init writes a lookci.yml once", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
   assert.equal(run(dir, "init").code, 0);
   assert.match(await readFile(join(dir, "lookci.yml"), "utf8"), /^version: 1/m);
-  assert.equal(run(dir, "init").code, 1);
+  assert.equal(run(dir, "init").code, 2);
 });
 
 test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review writes HTML", async () => {
@@ -51,6 +51,13 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   const html = await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8");
   assert.match(html, /Renamed &lt;Save&gt;/);
   assert.match(html, /diffs\/home\.png/);
+});
+
+test("diff exits 2 when there is no capture to compare", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const r = run(dir, "diff");
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /no finished runs yet/i);
 });
 
 test("diff --json reports deterministic per-screen results and preserves exit codes", async () => {
@@ -89,7 +96,7 @@ test("diff --json reports deterministic per-screen results and preserves exit co
 test("options are per command: accept rejects capture's --screens instead of accepting everything", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
   const r = run(dir, "accept", "--screens", "home");
-  assert.equal(r.code, 1);
+  assert.equal(r.code, 2);
   assert.match(r.out, /screens/);
 });
 
@@ -109,7 +116,7 @@ test("accept with an empty --screen list fails instead of accepting nothing", as
   const r1 = await store.createRun({ fingerprint: fp, partial: false });
   await store.writeScreen(r1, "home", { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
   await store.finishRun(r1);
-  assert.equal(run(dir, "accept", "--screen", ",").code, 1);
+  assert.equal(run(dir, "accept", "--screen", ",").code, 2);
 });
 
 test("review shows no diff image when the screen size changed", async () => {
@@ -142,7 +149,7 @@ test("after a failed capture, diff/audit/review/accept refuse the stale run inst
   await store.createRun({ fingerprint: fp, partial: false }); // capture that failed mid-flow
   for (const cmd of ["diff", "audit", "review", "accept"]) {
     const r = run(dir, cmd);
-    assert.equal(r.code, 1, `${cmd}: ${r.out}`);
+    assert.equal(r.code, 2, `${cmd}: ${r.out}`);
     assert.match(r.out, /latest capture .* did not finish/, cmd);
   }
   assert.equal(run(dir, "diff", "--run", r1).code, 0);
