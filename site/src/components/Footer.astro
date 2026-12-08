@@ -20,6 +20,7 @@ import { withBase } from "../lib/url";
       <a href={withBase("/docs/mcp/")} class="foot-link">MCP</a>
       <a href={withBase("/#pricing")} class="foot-link">Pricing</a>
       <a href="https://github.com/ychetra/lookci" target="_blank" rel="noreferrer" class="foot-link">GitHub</a>
+      {import.meta.env.PROD && <button type="button" data-consent-reset class="foot-link">Cookie settings</button>}
       <span>© 2026</span>
     </nav>
   </div>
