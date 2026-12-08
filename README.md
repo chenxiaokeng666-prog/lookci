@@ -70,7 +70,7 @@ lookci review          # local HTML page with baseline / current / diff
 | `capture [--screens a,b] [--affected <ref>]` | capture all screens, named ones, or those mapped to files changed since a git ref |
 | `diff [--run <id>] [--json]` | compare with baselines; text by default or JSON with `--json`; exit 1 on any change |
 | `review [--run <id>]` | `review.html` in the run folder |
-| `audit [--run <id>]` | missing labels, targets under 44×44 pt, truncated text |
+| `audit [--run <id>]` | missing labels, targets under 44×44 pt, truncated text ([rules](docs/audit.md)) |
 | `accept [--run <id>] [--screen a,b]` | make a run the baseline (humans only) |
 | `mcp` | MCP server on stdio |
 
