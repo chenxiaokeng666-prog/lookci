@@ -2,18 +2,23 @@
 import "../styles/global.css";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
+import InspectorCursor from "../components/InspectorCursor.astro";
 import { withBase } from "../lib/url";
+import { CANONICAL } from "../lib/setup";
 
 interface Props {
   title?: string;
   description?: string;
-  activeNav?: "home" | "docs" | "mcp";
+  activeNav?: "home" | "docs" | "mcp" | "guides";
+  /** Markdown twin of this page, advertised to agents. */
+  mdHref?: string;
 }
 
 const {
-  title = "lookci — Visual regression & accessibility testing for iOS apps (Maestro + MCP)",
-  description = "Open-core visual and accessibility diffing for real iOS app screens. Capture-only, runs your existing Maestro flows, and gives Claude Code, Codex & Antigravity an MCP loop before PR review.",
+  title = "lookci: visual review for iOS apps, built for AI coding agents",
+  description = CANONICAL,
   activeNav = "home",
+  mdHref,
 } = Astro.props;
 const site = Astro.site ?? Astro.url;
 const canonical = new URL(Astro.url.pathname.replace(/\/?$/, "/"), site).href;
@@ -52,6 +57,7 @@ const jsonLd = activeNav === "home" && JSON.stringify({
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <link rel="canonical" href={canonical} />
+    {mdHref && <link rel="alternate" type="text/markdown" href={mdHref} />}
     {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
     <link rel="icon" type="image/svg+xml" href={withBase("/favicon.svg")} />
     <title>{title}</title>
@@ -92,6 +98,7 @@ const jsonLd = activeNav === "home" && JSON.stringify({
       <slot />
     </main>
     <Footer />
+    <InspectorCursor />
     {import.meta.env.PROD && (
       <div id="consent" hidden role="region" aria-label="Cookie consent" class="fixed bottom-4 inset-x-4 z-50 mx-auto max-w-md rounded-xl p-4 text-[13px] shadow-lg flex flex-col sm:flex-row sm:items-center gap-3" style="background: var(--surface); color: var(--fg-muted); border: 1px solid var(--border-strong);">
         <p class="flex-1">Can we set a cookie that recognises repeat visits? It's only for usage stats (pages, clicks and country) and is never sold or shared.</p>

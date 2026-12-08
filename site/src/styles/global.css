@@ -143,7 +143,7 @@
   .rail-frame { max-width: 72rem; margin-inline: auto; }
   .rail-band { border-bottom: 1px solid var(--rail); }
   .wrap { max-width: 68rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
-  .section { padding-block: clamp(4.5rem, 11vw, 8rem); }
+  .section { padding-block: clamp(3.5rem, 9vw, 6rem); }
 
   .eyebrow {
     font-family: var(--font-mono);
