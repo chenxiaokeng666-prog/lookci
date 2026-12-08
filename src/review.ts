@@ -187,7 +187,8 @@ type SkippedChecks = Partial<Record<
 /** Review each screen independently so a damaged artifact does not hide other findings. */
 export async function reviewRun(store: Store, opts: { runId?: string; masks?: string[]; screens?: string[]; checks?: readonly Check[] } = {}) {
   const run = await store.finishedRun(opts.runId);
-  const checks = opts.checks?.length ? [...new Set(opts.checks)] : CHECKS;
+  if (opts.screens?.length === 0 || opts.checks?.length === 0) throw new Error("Empty screens or checks list; omit it to review everything");
+  const checks = opts.checks ? [...new Set(opts.checks)] : CHECKS;
   const unknown = opts.checks?.filter((c) => !CHECKS.includes(c)) ?? [];
   if (unknown.length) throw new Error(`Unknown check ${JSON.stringify(unknown[0])}; use ${CHECKS.join(", ")}`);
   const missing = opts.screens?.filter((s) => !Object.hasOwn(run.screens, s)) ?? [];
@@ -198,7 +199,7 @@ export async function reviewRun(store: Store, opts: { runId?: string; masks?: st
   const findings: Finding[] = [];
   const skipped: SkippedChecks = {};
   const skip = (reason: keyof SkippedChecks, screen: string) => (skipped[reason] ??= []).push(screen);
-  for (const screen of (opts.screens?.length ? [...new Set(opts.screens)] : Object.keys(run.screens)).sort()) {
+  for (const screen of (opts.screens ? [...new Set(opts.screens)] : Object.keys(run.screens)).sort()) {
     verdicts[screen] = await store.readVerdicts(run.runId, screen);
     const tree = await store.readScreen(run.runId, screen, "a11y")
       .then((json) => storedTree.parse(JSON.parse(json.toString("utf8"))))

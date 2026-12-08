@@ -125,8 +125,6 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const config = await optionalConfig();
       const screens = list(values.screens);
       const checks = list(values.check);
-      const bad = checks?.find((c) => !(CHECKS as readonly string[]).includes(c));
-      if (bad) throw new Error(`Unknown check ${JSON.stringify(bad)}; use ${CHECKS.join(", ")}`);
       const r = await reviewRun(store, { runId: values.run, masks: config?.determinism.masks, screens, checks: checks as Check[] | undefined });
       console.log(formatReview(r.findings, r.skipped, r.partial, r));
       console.log(`Wrote ${await review(store, config, r.runId, screens)}`);

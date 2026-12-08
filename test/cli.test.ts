@@ -194,4 +194,9 @@ test("review --screens --check prints the sliced findings and rejects unknown ch
   const bad = run(dir, "review", "--check", "vibes");
   assert.equal(bad.code, 1);
   assert.match(bad.out, /Unknown check "vibes"/);
+  for (const flag of ["--screens", "--check"]) {
+    const empty = run(dir, "review", flag, ",");
+    assert.equal(empty.code, 1, `${flag} ,`);
+    assert.match(empty.out, /Empty screens or checks/);
+  }
 });

@@ -191,6 +191,7 @@ export function openStore(root = ".lookci") {
     },
 
     /** Hash of what a verdict judged: current PNG, a11y tree and baseline PNG ("none" when absent). */
+    // shortcut: hashes raw content, so a screen with a masked live region (clock, counter) never hits the cache; hash masked content when that matters.
     async verdictKey(runId: string | undefined, key: string): Promise<string> {
       const meta = await finishedRun(runId);
       if (!Object.hasOwn(meta.screens, check("screen", key))) throw new Error(`Run ${meta.runId} has no screen "${key}"`);

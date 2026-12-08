@@ -58,7 +58,7 @@ export function createServer(deps: ServerDeps): McpServer {
       description:
         "Capture app screens on the iOS simulator (runs the project's Maestro flows with deterministic settings). Call after changing UI, before `diff`. Prefer `affectedSince` (a git ref) or `screens` to keep it fast.",
       inputSchema: {
-        screens: z.array(z.string()).optional().describe("Only these screen names"),
+        screens: z.array(z.string()).min(1).optional().describe("Only these screen names"),
         affectedSince: z.string().optional().describe("Git ref; capture screens mapped to files changed since it (lookci.yml `affected`)"),
       },
     },
@@ -112,10 +112,11 @@ export function createServer(deps: ServerDeps): McpServer {
         screens: z.array(z.string()).optional().describe("Only these screens; default all in the run"),
         checks: z.array(z.enum(CHECKS)).min(1).optional().describe("Only these checks; default all 4"),
         verdicts: z.array(z.object({ screen: z.string(), concern: z.enum(CONCERNS), note: z.string().min(1).max(2000) })).optional()
-          .describe("Save verdicts before reviewing. Never accepts a change."),
+          .describe("Save verdicts before reviewing; needs runId. Never accepts a change."),
       },
     },
     guard(async (args) => {
+      if (args.verdicts?.length && !args.runId) throw new Error("Pass runId with verdicts, so they attach to the run that was judged");
       for (const v of args.verdicts ?? []) await store.writeVerdict(args.runId, v.screen, v.concern, v.note);
       const config = await deps.getConfig();
       const r = await reviewRun(store, { runId: args.runId, masks: config?.determinism.masks, screens: args.screens, checks: args.checks });

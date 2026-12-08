@@ -10,9 +10,9 @@ You are the lead. Capture stays with you, serial, on one simulator. Subagents on
 ## Steps
 
 1. **Capture and diff** with the `lookci` skill loop, steps 1–3. Done when you hold a run id and the list of `CHANGED` and `NEW` screens. Those are the **changed screens**; the swarm reviews only them.
-2. **Read the cache:** call `review` with `screens: <changed screens>`. Every `cached  <screen>  <concern>  <note>` line is a verdict on identical pixels, tree and baseline: reuse it as is. Done when you have the list of (screen, concern) pairs with no `cached` line.
+2. **Read the cache:** call `review` with `runId` and `screens: <changed screens>`. With no changed screens, the swarm is done: skip to step 5. Every `cached  <screen>  <concern>  <note>` line is a verdict on identical pixels, tree and baseline: reuse it as is. Done when you have the list of (screen, concern) pairs with no `cached` line.
 3. **Fan out:** start one subagent per concern that still has pairs, at most five, all in one message, each on a small fast model (Sonnet). Give each the brief below with its concern, run id and screens. Done when every subagent has returned.
-4. **Store verdicts:** call `review` with `verdicts: [{ screen, concern, note }]` for every returned verdict. Done when the reply shows a `cached` line for every pair from step 2.
+4. **Store verdicts:** call `review` with the same `runId` and `verdicts: [{ screen, concern, note }]` for every returned verdict. Done when the reply shows a `cached` line for every pair from step 2.
 5. **Act:** fix each `regression` in code and go back to step 1, or call `explain_intent` once per screen whose verdicts are all `ok` or `intended`. Report to the human per the `lookci` skill, step 5.
 
 ## Concerns

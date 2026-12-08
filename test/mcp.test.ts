@@ -156,7 +156,7 @@ test("review slices by screens and checks; an unknown screen is an error, not an
 
 test("review caches swarm verdicts by screen content (PNG + tree + baseline) per concern", async () => {
   const { store, runId, call, textOf } = await connect();
-  const saved = textOf(await call("review", { checks: ["copy"], verdicts: [{ screen: "home", concern: "buttons", note: "Save sits\nunder the fold" }] }));
+  const saved = textOf(await call("review", { runId, checks: ["copy"], verdicts: [{ screen: "home", concern: "buttons", note: "Save sits\nunder the fold" }] }));
   assert.match(saved, /^cached  home  buttons  Save sits\\nunder the fold$/m);
   // Same content in a new run: the verdict is reused.
   const same = await store.createRun({ fingerprint: fp, partial: false });
@@ -170,6 +170,13 @@ test("review caches swarm verdicts by screen content (PNG + tree + baseline) per
   await store.writeScreen(moved, "home", { png: png(10, 10, [0, 0, 0]), tree, stable: true });
   await store.finishRun(moved);
   assert.doesNotMatch(textOf(await call("review", { checks: ["copy"] })), /cached/);
-  assert.equal((await call("review", { verdicts: [{ screen: "home", concern: "vibes", note: "x" }] })).isError, true);
-  assert.equal((await call("review", { verdicts: [{ screen: "../x", concern: "copy", note: "x" }] })).isError, true);
+  assert.equal((await call("review", { runId, verdicts: [{ screen: "home", concern: "vibes", note: "x" }] })).isError, true);
+  assert.equal((await call("review", { runId, verdicts: [{ screen: "../x", concern: "copy", note: "x" }] })).isError, true);
+  // Verdicts pin the run they judged: without runId a newer run could take them.
+  const unpinned = await call("review", { verdicts: [{ screen: "home", concern: "copy", note: "x" }] });
+  assert.equal(unpinned.isError, true);
+  assert.match(textOf(unpinned), /runId/);
+  // An empty slice is an error, never "every screen" or "every check".
+  assert.equal((await call("review", { screens: [] })).isError, true);
+  assert.equal((await call("review", { checks: [] })).isError, true);
 });
