@@ -7,7 +7,7 @@
 | # | Case | How it's checked |
 |---|---|---|
 | 1 | Every finding has **check · screen · rect (pt) · severity · one-line note ≤ 80 chars** | Test parses every line |
-| 2 | A clean run is **one line**: `4 checks, 0 findings`. Incomplete reviews identify skipped checks and screens. | Test |
+| 2 | A clean run is **one line**: `11 checks, 0 findings` (the count is the checks that ran). Incomplete reviews identify skipped checks and screens. | Test |
 | 3 | The same capture twice gives **byte-identical** findings | Test runs review twice |
 | 4 | **0 false positives on the real fixtures**: Copy, Layout and Pixel add nothing; A11y matches `audit` exactly (its rules are already tested on those fixtures) | Test over `test/fixtures/` |
 | 5 | Use a quoted label or `[id …]` when a matching element can be identified. The screen and rectangle locate findings without a usable element label. | Test |
@@ -24,7 +24,7 @@
 | 11 | At 390 px: no horizontal scroll, tap targets ≥ 44 pt |
 | 12 | Honesty: every visual claim maps to a shipped tool, or it's labelled preview. lookci **finds**; the coding agent **fixes** (D3, D11) |
 
-## The four checks
+## The checks (first four: D17; the rest: D21)
 
 | Check | Finds | Severity |
 |---|---|---|
@@ -32,3 +32,6 @@
 | copy | The same visible sibling text stacked twice, gap ≤ half its height | warn |
 | layout | An isolated left edge 2–8 pt off the shared edge of comparable siblings | warn |
 | pixel | Up to eight changed regions vs the baseline and a count of the rest. Masks apply to both captures. Names require overlap with changed pixels. | info |
+| insets, clipped, overlap, contrast | Region rules, see `docs/05-spec.md` §3.5 and `docs/audit.md`. | warn |
+| emoji-icon, vague-error | Taste: an emoji-only label, error copy with no cause. | suggest |
+| placeholder-copy | Lorem ipsum, John Doe, TODO, stub email, `$0.00` ×3, Untitled. | warn |

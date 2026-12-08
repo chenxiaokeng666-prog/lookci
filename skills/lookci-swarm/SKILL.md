@@ -1,6 +1,6 @@
 ---
 name: lookci-swarm
-description: Swarm review of changed iOS screens with up to five parallel subagents, one per concern (buttons, a11y, copy, layout, visual), over the lookci MCP tools. Use when the lookci loop reaches review and more than one screen changed, or when asked for a swarm or multi-agent screen review.
+description: Swarm review of changed iOS screens with up to five parallel subagents, one per region concern (top, bottom, overflow, pixel, slop), over the lookci MCP tools. Use when the lookci loop reaches review and more than one screen changed, or when asked for a swarm or multi-agent screen review.
 ---
 
 # lookci swarm
@@ -19,14 +19,14 @@ You are the lead. Capture stays with you, serial, on one simulator. Subagents on
 
 | Concern | `review` checks | Look at |
 | --- | --- | --- |
-| `buttons` | `a11y` | Tap targets and labels on buttons, links and switches; press states; disabled look |
-| `a11y` | `a11y` | Every other a11y finding; labels that misname what the screen shows |
-| `copy` | `copy` | Text: doubled, cut off, placeholder, wrong language, typos |
-| `layout` | `layout` | Alignment, spacing, overlap, clipping, safe areas |
-| `visual` | `pixel` | Changed regions vs baseline: icons, colours, images, contrast |
+| `top` | `insets`, `overlap` | Status bar, safe area, nav bar and header: content under the status bar or Dynamic Island, title truncation, back affordance. Take findings whose rect starts in the upper half |
+| `bottom` | `insets`, `overlap` | Tab bar, home indicator, nav bar, keyboard, floating buttons over the last row. Take findings whose rect starts in the lower half |
+| `overflow` | `clipped`, `layout`, `a11y` | Clipping, truncation, text pushed past its container, misaligned edges; the large-text variant |
+| `pixel` | `pixel` | Changed regions vs baseline: icons, colours, images |
+| `slop` | `contrast`, `a11y`, `copy`, `emoji-icon`, `placeholder-copy`, `vague-error` | Contrast, tap targets and labels, doubled or placeholder copy, emoji icons, vague errors, taste (`suggest` findings are never regressions) |
 
 ## Subagent brief
 
-> You review the `<concern>` concern of lookci run `<runId>`, screens `<screens>`, using only the lookci MCP tools `review` and `screen`. Call `review` with `runId`, `screens` and `checks: [<checks>]`. For each screen, fetch `screen` with `kind: "current"` (and `"diff"` for `visual`) and look for the issues in the "Look at" column: `<look at>`. Return one line per screen: `<screen>  <ok|intended|regression>  <one sentence naming the element and its rect in pt>`. Leave `capture`, `explain_intent` and code edits to the lead.
+> You review the `<concern>` concern of lookci run `<runId>`, screens `<screens>`, using only the lookci MCP tools `review` and `screen`. Call `review` with `runId`, `screens` and `checks: [<checks>]`. For each screen, fetch `screen` with `kind: "current"` (and `"diff"` for `pixel`) and look for the issues in the "Look at" column: `<look at>`. Return one line per screen: `<screen>  <ok|intended|regression>  <one sentence naming the element and its rect in pt>`. Leave `capture`, `explain_intent` and code edits to the lead.
 
 A verdict `note` is that line minus the screen name, under 2000 characters.
