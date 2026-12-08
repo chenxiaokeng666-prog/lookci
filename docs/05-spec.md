@@ -42,6 +42,24 @@
 | 7 | Masks | `determinism.masks: [accessibilityId]` → element frame (points) × image scale → rect painted identically in both images before diffing | Implemented |
 | 8 | 3-sample | Re-run flows owning changed screens 2 more times; a screen whose samples differ from each other = `flaky`, not `changed` | **M1.1** (settle `unstable` flag covers part of it today) |
 
+### 2.1 Android mechanics (D21, spike S2 on `Journaly_Dev`, API 36, Maestro 2.13.0)
+
+`lookci capture --platform android` (default: the only platform in `lookci.yml`, else `ios`). All verified in [`09-spike-s2-android.md`](09-spike-s2-android.md); `src/android.ts` builds the argv, `src/capture.ts` runs it through the injected `Exec`.
+
+| # | Rule | Mechanism | Status |
+|---|---|---|---|
+| 0 | Device | Find an online `emulator-*` serial whose `adb emu avd name` equals `device.android.avd`; none → spawn `emulator -avd <avd> -no-window -no-audio -no-boot-anim -timezone <tz>` detached, wait for `sys.boot_completed`. Never by "the only emulator". | Verified (S2) |
+| 1 | Status bar | SystemUI demo mode: `settings put global sysui_demo_allowed 1`, then `am broadcast -a com.android.systemui.demo -e command enter\|clock -e hhmm 0941\|battery …\|network …\|notifications -e visible false`. Applied **after** appearance: a night-mode change drops demo mode. The status bar window is also stripped from the tree (its height becomes the tree's top inset) | Verified (S2) |
+| 2 | Locale / appearance | `cmd locale set-app-locales <package> --locales <bcp47>` (per app, next launch); `cmd uimode night yes\|no` | Verified (S2) |
+| 2b | Timezone | `device.android.timezone` (default `UTC`): `-timezone` at boot and `cmd alarm set-timezone <zone>` on a running emulator (no root). In the fingerprint | Verified (S2) |
+| 2c | Font scale | `device.android.fontScale` (default 1): `settings put system font_scale`. In the fingerprint | Verified (S2) |
+| 3 | Animations | `settings put global window_animation_scale\|transition_animation_scale\|animator_duration_scale 0` when `reduceMotion` | Verified (S2) |
+| 5 | Settle | `adb shell screencap -p` + `adb pull` per frame (exec returns text, so no `exec-out`) | Verified (S2) |
+| 6 | Fingerprint | `{platform: android, device (AVD), api, image (ro.build.fingerprint), abi, density, fontScale, tz}`; ids never collide with iOS ones, so an Android run is never compared with an iOS baseline | Implemented |
+| 7 | Masks | `resource-id` / Compose `testTag` → dp frame × (PNG width ÷ screen dp width) | Verified (S2) |
+
+Android tree (`src/maestro-hierarchy.ts`): Maestro's `inspect_screen` has `ui_schema.platform: android`, bounds in **px**, `cls` and `clickable`. Frames become **dp** (`px × 160 ÷ density`, density from `wm density`); roles come from the widget class (`Button`→`button`, `EditText`→`textfield`, `CheckBox`/`RadioButton`→`checkbox`, `Switch`→`switch`, `SeekBar`→`slider`, any other clickable→`button`, `TextView`→`text`). Windows whose first resource id is `com.android.systemui:` are dropped; the root carries `platform: "android"` and `insets` (status bar from the SystemUI window, gesture bar 24 dp: it is not in the tree).
+
 ## 3. Semantic diff format (D3, D11)
 
 ### 3.1 Normalized tree (platform-neutral)
@@ -88,14 +106,14 @@ onboarding-2  NEW (no baseline)
 | Rule | Fires when |
 |---|---|
 | `missing-label` | interactive element with no label (and no value for text fields) |
-| `small-target` | interactive element smaller than 44×44 pt (iOS; 48 dp on Android) |
+| `small-target` | interactive element smaller than 44×44 pt (iOS) or 48×48 dp (Android; 32 dp when it touches a screen edge, per Google ATF) |
 | `truncated` | label ends with `…` or `...` |
 
-Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menuitem, cell`. Note (S1): Maestro 2.13.0 on iOS omits `elementType`/`clickable` from view hierarchies, exposing `hintText` (`textfield`) and `value`; `truncated` runs on all elements and `missing-label`/`small-target` run on text fields today (full iOS button/switch roles arrive via Android/Maestro updates or an optional XCUITest role supplement in M1.1).
+Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menuitem, cell`. Note (S1): Maestro 2.13.0 on iOS omits `elementType`/`clickable` from view hierarchies, exposing `hintText` (`textfield`) and `value`; `truncated` runs on all elements and `missing-label`/`small-target` run on text fields today (full iOS button/switch roles arrive via Maestro updates or an optional XCUITest role supplement in M1.1). On Android the roles are complete (S2), so all three rules run on every element.
 
 ### 3.5 Review checks (D17, D21)
 
-`review` runs these over one stored capture. Severity `suggest` (taste) sorts after `info` and is never a failure (D20). Geometry rules read leaf elements (no children) so a container never doubles its contents; frames are points (iOS) until the Android dp conversion lands. Thresholds and limits per rule are in [`docs/audit.md`](audit.md).
+`review` runs these over one stored capture. Severity `suggest` (taste) sorts after `info` and is never a failure (D20). Geometry rules read leaf elements (no children) so a container never doubles its contents; frames are points (iOS) or dp (Android, `platform: "android"` on the tree root). Thresholds and limits per rule are in [`docs/audit.md`](audit.md).
 
 | Check | Concern | Severity | Fires when |
 |---|---|---|---|
@@ -103,7 +121,7 @@ Interactive roles: `button, link, switch, checkbox, textfield, slider, tab, menu
 | `copy` | slop | warn | the same text stacked twice |
 | `layout` | overflow | warn | a left edge 2–8 pt off its siblings |
 | `pixel` | pixel | info / warn | changed regions vs the baseline |
-| `insets` | top, bottom | warn | a text or control lies entirely in the top 47 pt or bottom 34 pt of a screen ≥ 800 pt tall |
+| `insets` | top, bottom | warn | a text or control lies entirely in the top 47 pt or bottom 34 pt of a screen ≥ 800 pt tall (iOS); on Android, in the measured status bar (from the SystemUI window) or 24 dp gesture bar, on any height |
 | `clipped` | overflow | warn | a leaf extends > 2 pt past its labelled parent, or past the screen's left/right edge |
 | `overlap` | top, bottom | warn | sibling controls intersect by > 2 pt on both axes and > 16 pt² |
 | `contrast` | slop | warn | text/background luminance ratio < 4.5:1 (< 3:1 when the frame is ≥ 22 pt tall or interactive) |
@@ -119,6 +137,8 @@ Fields beyond the capture settings (`examples/lookci.yml` lists all of them):
 
 | Field | Default | Meaning |
 |---|---|---|
+| `app.ios` / `app.android: { apk, package }` | none | At least one platform is required, and each needs its `device.*`. `package` is the application id (used for the per-app locale). |
+| `device.android: { avd, timezone, fontScale }` | `UTC`, `1` | `avd` is the name from `emulator -list-avds`. Every value reaches `adb shell` or the emulator argv, so each is allow-list validated. |
 | `mode` | `yolo` | D20. `yolo`: the agent implements every fix and re-reviews (≤ 3 loops). `review`: one screen at a time, the human picks. Read by the swarm skill; lookci itself never fixes or accepts. |
 | `style.allow` | `[]` | Names a project owns as brand choices. An entry equal to a check name (e.g. `emoji-icon`) drops that check's findings from `review` (CLI and MCP). Other names (e.g. `gradient`) are for the swarm's taste verdicts and are not validated here. |
 
@@ -128,7 +148,7 @@ Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__loo
 
 | Tool | Input | Output | Ships |
 |---|---|---|---|
-| `capture` | `{ screens?: string[], affectedSince?: string }` | run id + per-screen settle status | M1 |
+| `capture` | `{ screens?: string[], affectedSince?: string, platform?: "ios" \| "android" }` | run id + per-screen settle status | M1 |
 | `diff` | `{ runId?: string }` (default: latest run, which must have finished) | §3.3 text | M1 |
 | `screen` | `{ screen: string, kind: "current" \| "baseline" \| "diff" \| "a11y" \| "annotated" \| "compare", runId? }` | PNG image content, or tree JSON. `annotated` = current PNG with each `review` finding boxed and numbered in `formatReview` order; `compare` = baseline (with its findings) \| arrow \| current (green checks on fixed findings), a tool error when there is no baseline (D20) | M1 |
 | `audit` | `{ runId? }` | §3.4 findings as text | M1 |
@@ -199,6 +219,7 @@ src/config.ts      lookci.yml parse + validation                (trust boundary)
 src/fingerprint.ts fingerprint + id                             (pure)
 src/flow.ts        split Maestro flow at takeScreenshot         (pure)
 src/ios.ts         simctl argv builders + device pick           (pure)
+src/android.ts     adb / emulator argv builders + parsers       (pure)
 src/settle.ts      settle loop                                  (pure, injected camera)
 src/store.ts       .lookci runs/baselines, compare              (fs)
 src/maestro.ts     persistent `maestro mcp` stdio session (D15) (needs Mac + Maestro)

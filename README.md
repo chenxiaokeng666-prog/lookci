@@ -120,7 +120,7 @@ Full rules and status: [`docs/05-spec.md`](docs/05-spec.md) §2.
 | **S1** | ✅ verified capture on iOS 26.3 via persistent `maestro mcp`; real fixtures committed (D15) |
 | **M1** | this repo: CLI + MCP, < 2% false diffs over 50 runs, 3 demo videos |
 | **M2** | hosted review portal + GitHub check (source-available, FSL) |
-| **v2.1** | Android |
+| **v2.1** | Android: capture, determinism and the Android checks are built behind `--platform android` ([`docs/09`](docs/09-spike-s2-android.md)); not yet called supported |
 
 ## Develop
 

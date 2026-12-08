@@ -14,7 +14,7 @@ For CI scripts, use `lookci audit --json`. It prints one JSON object with the `r
 
 "Interactive" below means an element with one of these roles: `button`, `link`, `switch`, `checkbox`, `textfield`, `slider`, `tab`, `menuitem`, `cell`.
 
-**iOS limit today:** Maestro 2.13 does not report element types on iOS, so lookci can only tell text fields apart (by their hint). On iOS, `missing-label` and `small-target` run on text fields only; buttons, switches and the rest are covered once Maestro exposes their roles (Android support is planned for v2.1). `truncated` runs on every element.
+**iOS limit today:** Maestro 2.13 does not report element types on iOS, so lookci can only tell text fields apart (by their hint). On iOS, `missing-label` and `small-target` run on text fields only; buttons, switches and the rest are covered once Maestro exposes their roles. Android has full roles (from the widget class), so these rules run on every element there; targets are 48 dp (32 dp at the screen edge). `truncated` runs on every element.
 
 ## `missing-label`
 
@@ -62,7 +62,7 @@ For CI scripts, use `lookci audit --json`. It prints one JSON object with the `r
 
 **Threshold:** 47 pt top, 34 pt bottom, 1 pt tolerance; only on screens at least 800 pt tall (notch-class iPhones). Smaller screens have a 20 pt bar and no indicator, so the bands are unknown there.
 
-**Limit:** `shortcut: fixed iOS bands, because the stripped status bar is not kept in the tree; on Android (px) they are lower bounds, upgrade when the tree carries insets (D21)`. Elements only partly in a band are not reported: a list scrolled under the bar looks the same.
+**Limit:** `shortcut: fixed iOS bands, because the stripped status bar is not kept in the iOS tree; Android trees carry measured dp insets (status bar from the SystemUI window, 24 dp gesture bar), upgrade iOS when its tree carries insets (D21)`. Elements only partly in a band are not reported: a list scrolled under the bar looks the same.
 
 ## `clipped` (warn)
 

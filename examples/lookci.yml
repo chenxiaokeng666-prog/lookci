@@ -2,11 +2,18 @@
 version: 1
 app:
   ios: build/Build/Products/Debug-iphonesimulator/MyApp.app  # built by your existing CI; lookci never builds
+  # android:                # Android emulator (D21): `lookci capture --platform android`
+  #   apk: app/build/outputs/apk/release/app-release.apk
+  #   package: com.example.myapp
 flows: .maestro/            # a flow file or a folder; each `takeScreenshot: <name>` is a screen
 device:
   ios:
     name: iPhone 16
     # runtime: iOS 18.2      # default: newest installed
+  # android:
+  #   avd: Pixel_9           # from `emulator -list-avds`; booted headless if not running
+  #   timezone: UTC          # emulator zone (iOS inherits the host's)
+  #   fontScale: 1
 determinism:
   locale: en_US
   appearance: [light, dark]  # dark screens are stored as <name>@dark
