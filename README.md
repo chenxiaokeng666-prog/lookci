@@ -2,11 +2,11 @@
 
 # lookci
 
-**Visual review for iOS apps (Android next), built for AI coding agents.**
+**Visual review for iOS and Android apps, built for AI coding agents.**
 
 Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude Code, Codex and any MCP client check every screen before you do.
 
-[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platform: iOS Simulator](https://img.shields.io/badge/platform-iOS%20Simulator-lightgrey.svg)](#how-it-stays-deterministic) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
+[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platforms: iOS and Android](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey.svg)](#how-it-stays-deterministic) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
 
 [Website](https://ychetra.github.io/lookci/) · [Docs](https://ychetra.github.io/lookci/docs/) · [MCP setup](https://ychetra.github.io/lookci/docs/mcp/) · [Discussions](https://github.com/ychetra/lookci/discussions)
 
@@ -24,7 +24,7 @@ A real run on a Flutter app (Pocketify) in the iOS Simulator. A button label cha
 
 ## Why lookci
 
-- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator and Maestro can drive it, lookci can diff it. No test code in your app. Example flows: [React Native / Expo](examples/flows/react-native.yaml), [Flutter](examples/flows/flutter.yaml).
+- **Works with any stack.** SwiftUI, UIKit, React Native, Expo, Flutter: if it runs in the iOS Simulator or an Android emulator and Maestro can drive it, lookci can diff it. No test code in your app. Example flows: [React Native / Expo](examples/flows/react-native.yaml), [Flutter](examples/flows/flutter.yaml).
 - **Says *what* changed, not just "pixels differ".** The accessibility tree diff reports renamed buttons, removed text and shifted elements.
 - **Low-flake by design.** Pinned status bar, locale, appearance and Reduce Motion, settle detection, masks, and baselines kept per device fingerprint.
 - **Agent-native.** An MCP server and a ready-made skill let coding agents capture, diff and explain UI changes. Only humans accept baselines.

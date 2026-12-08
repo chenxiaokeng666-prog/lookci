@@ -1,5 +1,5 @@
 // One source for every install string on the site: hero, setup section, docs, guides, llms.txt.
-export const CANONICAL = "Visual review for iOS apps (Android next), built for AI coding agents.";
+export const CANONICAL = "Visual review for iOS and Android apps, built for AI coding agents.";
 export const INSTALL = "npm i -g github:ychetra/lookci";
 export const REPO = "https://github.com/ychetra/lookci";
 export const DESIGN_PARTNER_ISSUE = `${REPO}/issues/new?title=Design%20partner`;

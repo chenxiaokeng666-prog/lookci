@@ -14,7 +14,7 @@
 ## Canonical sentence (one string, everywhere)
 
 Draft: **"Visual review for iOS and Android apps, built for AI coding agents."**
-Honesty rule: Android is in progress (D21). Until the Android capture path is merged and passes the Journaly_Dev spike, use **"Visual review for iOS apps (Android next), built for AI coding agents."** and switch on the day Android lands. Same string in: README line 1, GitHub description, `package.json` description, site hero + `<meta description>`, `llms.txt` summary.
+Honesty rule: Android is in progress (D21). Until the Android capture path is merged and passes the Journaly_Dev spike, use **"Visual review for iOS apps (Android next), built for AI coding agents."** and switch on the day Android lands. **Switched 2026-12-08** after Android merged (4 journaly screens, 0 false diffs across 2 runs, `docs/09`). Same string in: README line 1, GitHub description, `package.json` description, site hero + `<meta description>`, `llms.txt` summary.
 
 ## Phase A — base (now, small)
 
