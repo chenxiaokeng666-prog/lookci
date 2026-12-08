@@ -1,9 +1,9 @@
 ---
-// Hero: a deliberately sloppy staged screen (before) and the same screen fixed (after).
-// Every defect maps to a real lookci check. Both screens are HTML/CSS in the phone frame (units are % of the
-// screen, text is in cqw), so nothing here depends on image loading and nothing moves while it plays.
+// Hero: a deliberately sloppy staged screen (before) whose defects are fixed in place, one finding at a time.
+// Every defect maps to a real lookci check. The screen is HTML/CSS in the phone frame (units are % of the screen,
+// text is in cqw), so nothing depends on image loading. Elements only fade and transform, so nothing reflows.
 import staged from "../lib/staged-review.json";
-import { after, before, SCREEN, type El } from "../lib/staged-screen";
+import { after, before, flat, SCREEN, type El } from "../lib/staged-screen";
 
 const modes = [
   { key: "review", label: "Review" },
@@ -15,20 +15,59 @@ const modes = [
 type Sev = "warn" | "suggest";
 type Rect = [number, number, number, number];
 const pct = ([x, y, w, h]: number[]): Rect => [x / SCREEN.w * 100, y / SCREEN.h * 100, w / SCREEN.w * 100, h / SCREEN.h * 100].map((n) => Math.round(n * 100) / 100) as Rect;
-const hero = before[0]; // the gradient
+const B = new Map(flat(before).map((e) => [e.id, e]));
+const A = new Map(flat(after).map((e) => [e.id, e]));
+const hero = B.get("hero")!;
 // The one taste concern is a cached swarm verdict (`cached  <screen>  <concern>  <note>`), shown after the checks.
 const verdict = staged.review.text.split("\n").find((l) => l.startsWith("cached"))!.split("  ");
-const findings: { check: string; note: string; sev: Sev; r: Rect }[] = [
-  ...staged.review.findings.map((f) => ({ check: f.check, note: f.note, sev: (f.severity === "suggest" ? "suggest" : "warn") as Sev, r: pct(f.rect) })),
-  { check: verdict[2], note: verdict[3], sev: "suggest", r: [2, 2, 96, hero.h - 3] },
+const findings: { check: string; note: string; sev: Sev; r: Rect; id: string }[] = [
+  ...staged.review.findings.map((f) => {
+    // A finding's note starts with the element it is about: `button "Skip" overlaps …`; long labels end in "…".
+    const label = f.note.match(/^\S+ "((?:[^"\\]|\\.)*)"/)?.[1] ?? "";
+    const els = [...B.values()];
+    const el = els.find((e) => e.a?.[1] === label) ?? els.find((e) => label.endsWith("…") && e.a?.[1].startsWith(label.slice(0, -1)));
+    if (!el) throw new Error(`No staged element for finding: ${f.note}`);
+    return { check: f.check, note: f.note, sev: (f.severity === "suggest" ? "suggest" : "warn") as Sev, r: pct(f.rect), id: el.id };
+  }),
+  { check: verdict[2], note: verdict[3], sev: "suggest", r: [2, 2, 96, hero.h - 3], id: hero.id },
 ];
 const regions = staged.diff.regions.map(pct);
 
-const box = (r: number[]) => `--x:${r[0]};--y:${r[1]};--w:${r[2]};--h:${r[3]};`;
+// Which findings each element's fix answers (space-separated indexes, matched in CSS/JS with [data-f~="i"]).
+const fixesOf = (id?: string) => findings.flatMap((f, i) => (f.id === id ? [i] : [])).join(" ") || undefined;
+
+// Each element is drawn from its before and after versions: a text change crossfades two spans, a move slides one
+// span from its before rect to its after rect, a style change toggles the before-only modifier classes.
+type Span = { cls: string; style: string; t?: string; f?: string };
 const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;`;
+const union = (b: El, a: El) => [...new Set(`${b.c} ${a.c}`.split(" "))].join(" ");
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const spans: Span[] = [...new Set([...B.keys(), ...A.keys()])].flatMap((id): Span[] => {
+  const b = B.get(id);
+  const a = A.get(id);
+  const f = fixesOf(id) ?? fixesOf(a?.of);
+  if (!a) return [{ cls: `m o ${b!.c}`, style: place(b!), t: b!.t, f }];
+  if (!b) return [{ cls: `m n ${a.c}`, style: place(a), t: a.t, f }];
+  if (b.t !== a.t) {
+    // Text on the hero stays light until the hero itself is fixed.
+    const onHero = b.c.includes("m-onhero") ? " m-onhero" : "";
+    return [{ cls: `m o ${b.c}`, style: place(b), t: b.t, f }, { cls: `m n ${a.c}${onHero}`, style: place(a), t: a.t, f }];
+  }
+  if (b.x !== a.x || b.y !== a.y || b.w !== a.w || b.h !== a.h) {
+    // Drawn at its after rect; before, it is translated back by the centre offset (y in cqw: the screen is a fixed aspect).
+    const dx = (b.x + b.w / 2) - (a.x + a.w / 2);
+    const dy = ((b.y + b.h / 2) - (a.y + a.h / 2)) * SCREEN.h / SCREEN.w;
+    return [{ cls: `m mv ${union(b, a)}`, style: `${place(a)}--dx:${r2(dx)}cqw;--dy:${r2(dy)}cqw;--sx:${r2(b.w / a.w)};--sy:${r2(b.h / a.h)};`, t: a.t, f }];
+  }
+  return [{ cls: `m ${union(b, a)}`, style: place(a), t: a.t, f }];
+});
+
+const box = (r: number[]) => `--x:${r[0]};--y:${r[1]};--w:${r[2]};--h:${r[3]};`;
+// Findings on the same rect (one control, two checks) put their badges side by side.
+const nth = findings.map((f, i) => findings.slice(0, i).filter((g) => g.r.join() === f.r.join()).length);
 ---
 
-<div class="wb" data-wb data-mode="review" data-phase="before" style="--split: 50%;">
+<div class="wb" data-wb data-mode="review" style="--split: 50%;">
   <div class="wb-modes" role="tablist" aria-label="View">
     {modes.map((m, i) => (
       <button type="button" role="tab" class="wb-mode" data-mode={m.key} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} aria-controls="wb-screen">{m.label}</button>
@@ -37,21 +76,21 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
 
   <figure class="wb-phone-col">
     <div class="phone wb-phone">
-      <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="A sloppy mobile screen with numbered findings, then the same screen fixed">
+      <div class="phone-screen wb-screen" id="wb-screen" role="tabpanel" aria-label="A sloppy mobile screen with numbered findings, fixed one finding at a time">
         <div class="ms ms-before" aria-hidden="true">
-          {before.map((e) => <span class={`m ${e.c}`} style={place(e)}>{e.t}</span>)}
+          {spans.map((s) => <span class={s.cls} style={s.style} data-f={s.f}>{s.t}</span>)}
         </div>
         <div class="ms ms-after" aria-hidden="true">
-          {after.map((e) => (e.svg ? <span class={`m ${e.c}`} style={place(e)} set:html={e.svg} /> : <span class={`m ${e.c}`} style={place(e)}>{e.t}</span>))}
+          {spans.map((s) => <span class={s.cls} style={s.style} data-f={s.f} data-done={s.f !== undefined ? "" : undefined}>{s.t}</span>)}
         </div>
         <div class="ann ann-before" aria-hidden="true">
           {findings.map((f, i) => (
-            <span class={`fd fd-${f.sev}`} data-i={i} data-on style={box(f.r)}><i>{i + 1}</i></span>
+            <span class={`fd fd-${f.sev}`} data-f={i} data-on style={`${box(f.r)}--k:${nth[i]};`}><i><b>{i + 1}</b><b>✓</b></i></span>
           ))}
         </div>
         <div class="ann ann-after" aria-hidden="true">
           {findings.map((f, i) => (
-            <span class="fx" data-i={i} style={box(f.r)}><i>✓</i></span>
+            <span class="fd" data-on data-done style={`${box(f.r)}--k:${nth[i]};`}><i><b>{i + 1}</b><b>✓</b></i></span>
           ))}
         </div>
         <div class="ann ann-diff" aria-hidden="true">
@@ -69,7 +108,7 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
 
   <div class="wb-panels">
     <div class="wb-panel" data-for="review">
-      <p class="ro-head font-mono"><span>11 checks · {staged.review.findings.length} findings</span></p>
+      <p class="ro-head font-mono"><span>{staged.review.text.split("\n")[0].split(",")[0]} · {staged.review.findings.length} findings</span></p>
       <ol class="ro-list" aria-label="Findings">
         {findings.map((f, i) => (
           <li class={`ro ro-${f.sev}`} data-st="found" data-i={i}>
@@ -94,6 +133,8 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
 <style>
   .wb {
     --pw: 270px;
+    --fade: cubic-bezier(0.22, 1, 0.36, 1);
+    --spring: cubic-bezier(0.34, 1.28, 0.64, 1); /* a soft overshoot: the fix settles into place */
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "phone" "panels" "modes";
@@ -140,82 +181,99 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
   .wb-replay:hover { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 35%, transparent); }
   .wb-replay:active { transform: scale(0.96); }
 
-  /* ---- Mock screens: everything absolutely placed, sizes in cqw ---- */
+  /* ---- Mock screen: everything absolutely placed, sizes in cqw ---- */
   .ms, .ann { position: absolute; inset: 0; pointer-events: none; }
+  .ms { background: #fff; transition: opacity 0.4s ease; }
   .m { position: absolute; display: block; overflow: hidden; white-space: nowrap; font-size: 3.6cqw; line-height: 1.25; font-family: var(--font-sans); color: #111; }
-  .m-hero { background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%); border-radius: 0 0 6cqw 6cqw; }
-  .m-flat { background: #f4f4f6; }
+  .m-hero { background: #f3f3f6; border-radius: 0 0 6cqw 6cqw; }
+  .m-hero::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%); opacity: 0; transition: opacity 0.7s ease; }
   .m-time { font-size: 3.3cqw; font-weight: 600; }
-  .m-white { color: #fff; }
-  .m-emoji { display: grid; place-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.28); font-size: 5.4cqw; }
-  .m-iconbtn { display: grid; place-items: center; border-radius: 999px; background: #fff; color: #111; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
-  .m-iconbtn :global(svg) { width: 5.4cqw; height: 5.4cqw; }
-  .m-title { font-size: 8cqw; font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; white-space: normal; }
+  .m-title { font-size: 7.4cqw; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; white-space: normal; }
+  .m-one { white-space: nowrap; }
+  .m-onhero { color: #fff; transition: color 0.7s ease; }
   .m-av { border-radius: 999px; background: #d4d4dc; }
   .m-name { font-size: 4.4cqw; font-weight: 650; }
   .m-sub { font-size: 3.5cqw; color: #55555f; }
-  .m-fine { font-size: 3.5cqw; color: #5b5b66; }
-  .m-low { color: #cfcfd6; }
-  .m-rowt { font-size: 4.4cqw; font-weight: 650; }
-  .m-info { display: grid; place-items: center; border-radius: 999px; border: 0.4cqw solid #55555f; color: #55555f; font-size: 3.4cqw; font-weight: 600; }
-  .m-info.m-ok { font-size: 4.4cqw; font-weight: 700; }
-  .m-line { background: #e6e6ea; }
-  .m-btn { display: grid; place-items: center; border-radius: 3.4cqw; font-size: 4cqw; font-weight: 600; }
-  .m-primary { background: #4f46e5; color: #fff; }
-  .m-ghost { background: #fff; color: #4f46e5; box-shadow: inset 0 0 0 0.5cqw #4f46e5; }
+  .m-chip { display: grid; place-items: center; isolation: isolate; overflow: visible; border-radius: 999px; font-size: 3.6cqw; font-weight: 550; color: #33333b; }
+  .m-chip::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #fff; box-shadow: inset 0 0 0 0.35cqw #e2e2e8; transition: transform 0.5s var(--spring); }
+  .m-chip-on { color: #fff; }
+  .m-chip-on::before { background: #4f46e5; box-shadow: none; }
+  .m-card { border-radius: 4cqw; background: #f7f7ff; box-shadow: inset 0 0 0 0.5cqw #4f46e5; }
+  .m-card-off { background: #fff; box-shadow: inset 0 0 0 0.35cqw #e2e2e8; }
+  .m-cardt, .m-cardp { font-size: 4.2cqw; font-weight: 650; }
+  .m-cardp { text-align: right; }
+  .m-cardb { white-space: normal; overflow: visible; font-size: 3.5cqw; line-height: 1.32; color: #55555f; }
+  .m-fine { text-align: center; font-size: 3.4cqw; color: #5b5b66; transition: color 0.6s ease; }
+  .m-cta, .m-skip { display: grid; place-items: center; isolation: isolate; font-size: 4cqw; font-weight: 600; }
+  .m-cta { color: #fff; border-radius: 3.4cqw; }
+  .m-cta::before, .m-skip::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; transition: transform 0.5s var(--spring), opacity 0.35s ease; }
+  .m-cta::before { background: #4f46e5; }
+  .m-skip { z-index: 2; color: #4f46e5; border-radius: 999px; overflow: visible; transition: transform 0.5s var(--spring), color 0.7s ease; }
+  .m-skip::before { background: #fff; box-shadow: inset 0 0 0 0.5cqw #4f46e5, 0 1.2cqw 3cqw rgba(17, 17, 40, 0.16); opacity: 0; }
   .m-home { border-radius: 999px; background: #111; opacity: 0.9; }
 
-  /* Layers: review cross-fades; slide clips; diff greys the before */
-  .ms-after { opacity: 0; transition: opacity 0.7s var(--ease-out); }
-  .ms-before { background: #fff; }
-  .ms-after { background: #fff; }
-  [data-phase="after"] .ms-after { opacity: 1; }
+  /* ---- Fixes: each lands when its finding is fixed ([data-done]); only opacity, transform and colour move ---- */
+  .o { transition: opacity 0.26s ease, transform 0.32s var(--fade); }
+  .o[data-done] { opacity: 0; transform: translateY(-6px); }
+  .n { opacity: 0; transform: translateY(6px); transition: opacity 0.34s ease 0.08s, transform 0.42s var(--fade) 0.08s, color 0.7s ease; }
+  .n[data-done] { opacity: 1; transform: none; }
+  .mv { transition: transform 0.5s var(--spring); }
+  .mv:not([data-done]) { transform: translate(var(--dx), var(--dy)); }
+  .mv:not([data-done])::before { transform: scale(var(--sx), var(--sy)); }
+  .m-ghost:not([data-done])::before { opacity: 1; }
+  .m-grad:not([data-done])::before { opacity: 1; }
+  .m-low:not([data-done]) { color: #d4d4da; }
+  .ms:has(> .m-hero[data-done]) .m-onhero { color: #111; }
+  /* Skip lands on the hero before the hero is fixed: it turns light only as it arrives */
+  .ms:not(:has(> .m-hero[data-done])) .m-skip[data-done] { color: #fff; transition: transform 0.5s var(--spring), color 0.25s ease 0.35s; }
 
-  /* Annotations in the style of `screen kind: compare`: numbered circle + outline on the before, green check on the after */
-  .fd, .fx, .df { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); }
-  .fd { border: 0.5cqw solid #f5a524; border-radius: 2.2cqw; opacity: 0; transition: opacity 0.25s ease; }
-  .fd-suggest { border-color: #0090ff; border-style: dashed; }
+  /* Annotations in the style of `screen kind: compare`: numbered circle + outline, and a green check once fixed */
+  .fd, .df { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); }
+  .fd { --c: #f5a524; border: 0.5cqw solid var(--c); border-radius: 2.2cqw; opacity: 0; transition: opacity 0.25s ease, border-color 0.3s ease; }
+  .fd-suggest { --c: #0090ff; border-style: dashed; }
   .fd[data-on] { opacity: 1; }
-  .fd i, .fx i {
+  .fd[data-done] { border-color: transparent; }
+  .fd i {
     position: absolute;
-    left: -1.6cqw;
+    left: calc(-1.6cqw + var(--k) * 5.6cqw);
     top: -3.6cqw;
-    display: grid;
-    place-items: center;
-    min-width: 5cqw;
+    width: 5cqw;
     height: 5cqw;
     border-radius: 999px;
-    background: #f5a524;
+    background: var(--c);
     color: #fff;
     font: 700 3cqw/1 var(--font-sans);
     font-style: normal;
     font-variant-numeric: tabular-nums;
     box-shadow: 0 0 0 0.5cqw #fff;
+    transition: background-color 0.3s ease;
   }
-  .fd-suggest i { background: #0090ff; }
-  .fx { opacity: 0; transition: opacity 0.25s ease; }
-  .fx[data-on] { opacity: 1; }
-  .fx i { background: #30a46c; }
-  [data-phase="after"] .ann-before { opacity: 0; transition: opacity 0.25s ease; }
-  .ann-before { transition: opacity 0.25s ease; }
+  .fd[data-done] i { background: #30a46c; }
+  .fd i b { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 0.2s ease, transform 0.36s var(--spring); }
+  .fd i b:last-child, .fd[data-done] i b:first-child { opacity: 0; transform: scale(0.4); }
+  .fd[data-done] i b:last-child { opacity: 1; transform: none; }
+  .ann-after { display: none; }
   .ann-diff { opacity: 0; }
   .df { background: rgba(229, 72, 77, 0.28); border: 0.4cqw solid #e5484d; border-radius: 2cqw; }
+  /* Between loops the finished screen fades out, resets unseen, and fades back in as the before */
+  .wb[data-fade] .ms-before, .wb[data-fade] .ann-before, .wb[data-clean] .ann-before { opacity: 0; }
+  .ann-before { transition: opacity 0.5s ease; }
 
   .wb-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
   .wb-handle { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 12px rgba(0, 0, 0, 0.18); pointer-events: none; display: none; }
   .wb-knob { position: absolute; top: 50%; left: 50%; width: 2rem; height: 2rem; transform: translate(-50%, -50%); border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.22); background-image: linear-gradient(#111, #111), linear-gradient(#111, #111); background-size: 1.5px 0.7rem, 1.5px 0.7rem; background-position: calc(50% - 2.5px) 50%, calc(50% + 2.5px) 50%; background-repeat: no-repeat; }
   .wb-range:focus-visible ~ .wb-handle .wb-knob { outline: 2px solid var(--ring); outline-offset: 3px; }
 
+  .ms-after { display: none; }
   [data-mode="slide"] .wb-screen { cursor: ew-resize; }
   [data-mode="slide"] .wb-handle { display: block; }
-  [data-mode="slide"] .ms-after { opacity: 1; clip-path: inset(0 0 0 var(--split)); transition: none; }
-  [data-mode="slide"] .ann-after { clip-path: inset(0 0 0 var(--split)); }
-  [data-mode="slide"] .ann-before { opacity: 1; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
-  [data-mode="slide"] .fx { opacity: 1; }
+  [data-mode="slide"] .ms-after { display: block; clip-path: inset(0 0 0 var(--split)); }
+  [data-mode="slide"] .ann-after { display: block; clip-path: inset(0 0 0 var(--split)); }
+  [data-mode="slide"] .ann-before { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
   [data-mode="diff"] .ms-before { filter: grayscale(1); opacity: 0.3; }
-  [data-mode="diff"] .ms-after, [data-mode="diff"] .ann-before, [data-mode="diff"] .ann-after { opacity: 0; }
+  [data-mode="diff"] .ann-before { opacity: 0; }
   [data-mode="diff"] .ann-diff { opacity: 1; }
-  .wb[data-reset] *, .wb[data-reset] { transition: none !important; }
+  .wb[data-reset] *, .wb[data-reset] *::before { transition: none !important; }
 
   /* ---- Panels share one grid cell, so the tallest sets the height and tab switches never move anything ---- */
   .wb-panels { display: grid; width: min(27rem, 100%); }
@@ -226,11 +284,11 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
   .ro-head { display: flex; justify-content: space-between; height: 1.5rem; margin: 0; padding-inline: 0.625rem; font-size: 11px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
   .wb-note { margin: 0; padding: 0.5rem 0.625rem; font-size: 13px; line-height: 1.5; color: var(--fg-muted); }
   .ro-list { list-style: none; margin: 0; padding: 0; }
-  .ro { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) 3rem; align-items: center; gap: 0.5rem; height: 3.5rem; padding-inline: 0.625rem; border-radius: 0.5rem; transition: opacity 0.25s ease, background-color 0.25s ease; }
-  .ro-n { position: relative; width: 1.125rem; height: 1.125rem; border-radius: 999px; background: #f5a524; color: #fff; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ro { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) 3rem; align-items: center; gap: 0.5rem; height: 3.25rem; padding-inline: 0.625rem; border-radius: 0.5rem; transition: opacity 0.25s ease, background-color 0.25s ease; }
+  .ro-n { position: relative; width: 1.125rem; height: 1.125rem; border-radius: 999px; background: #f5a524; color: #fff; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color 0.3s ease; }
   .ro-suggest .ro-n { background: #0090ff; }
-  .ro-n b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; transition: opacity 0.2s ease; }
-  .ro-n b:last-child { opacity: 0; }
+  .ro-n b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; transition: opacity 0.2s ease, transform 0.36s var(--spring); }
+  .ro-n b:last-child { opacity: 0; transform: scale(0.4); }
   .ro-t { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 12.5px; line-height: 1.3; color: var(--fg-muted); overflow-wrap: anywhere; }
   .ro-t b { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--fg); margin-right: 0.25rem; }
   .ro-s { text-align: right; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
@@ -241,8 +299,8 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
   .ro[data-st="found"] .ro-s::before { content: "found"; }
   .ro[data-st="done"] .ro-s::before { content: "fixed"; color: var(--diff-green); }
   .ro[data-st="done"] .ro-n { background: #30a46c; }
-  .ro[data-st="done"] .ro-n b:first-child { opacity: 0; }
-  .ro[data-st="done"] .ro-n b:last-child { opacity: 1; }
+  .ro[data-st="done"] .ro-n b:first-child { opacity: 0; transform: scale(0.4); }
+  .ro[data-st="done"] .ro-n b:last-child { opacity: 1; transform: none; }
 </style>
 
 <script>
@@ -250,18 +308,23 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
     const screen = root.querySelector<HTMLElement>(".wb-screen")!;
     const range = root.querySelector<HTMLInputElement>(".wb-range")!;
     const tabs = [...root.querySelectorAll<HTMLButtonElement>(".wb-mode")];
-    const fds = [...root.querySelectorAll<HTMLElement>(".fd")];
-    const fxs = [...root.querySelectorAll<HTMLElement>(".fx")];
+    const fds = [...root.querySelectorAll<HTMLElement>(".ann-before .fd")];
     const rows = [...root.querySelectorAll<HTMLElement>(".ro")];
     const N = rows.length;
+    // What lands with fix i: the screen elements it repairs and its badge.
+    const fixes = rows.map((_, i) => [...root.querySelectorAll<HTMLElement>(`.ms-before [data-f~="${i}"], .ann-before [data-f~="${i}"]`)]);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 
-    const flag = (el: HTMLElement, on: boolean) => (on ? el.setAttribute("data-on", "") : el.removeAttribute("data-on"));
+    const flag = (el: HTMLElement, name: string, on: boolean) => (on ? el.setAttribute(name, "") : el.removeAttribute(name));
+    const fix = (i: number, on: boolean) => {
+      fixes[i].forEach((el) => flag(el, "data-done", on));
+      if (on) rows[i].dataset.st = "done";
+    };
     // Only attributes change, never the DOM, so nothing can reflow while it plays.
-    const frame = (phase: "before" | "after", found: boolean, fixed: boolean) => {
-      root.dataset.phase = phase;
-      fds.forEach((el) => flag(el, found));
-      fxs.forEach((el) => flag(el, fixed));
+    const frame = (found: boolean, fixed: boolean) => {
+      delete root.dataset.clean;
+      for (let i = 0; i < N; i++) fix(i, fixed);
+      fds.forEach((el) => flag(el, "data-on", found || fixed));
       rows.forEach((r) => (r.dataset.st = fixed ? "done" : found ? "found" : "queued"));
     };
     const quiet = (fn: () => void) => {
@@ -271,51 +334,64 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
       delete root.dataset.reset;
     };
 
-    // ---- Loop: play -> hold the finished after ~2.5 s -> reset -> play, only while visible ----
-    let timers: number[] = [];
+    // ---- One timeline: a list of [delay, step]; a single pending timeout walks it and pauses off-screen ----
+    type Step = [number, () => void];
+    let plan: Step[] = [];
+    let pos = 0;
+    let timer = 0;
     let inView = false;
-    let looping = true; // false after a manual replay under reduced motion: play once, then rest
-    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
-    const stop = () => {
-      timers.forEach(clearTimeout);
-      timers = [];
+    let looping = true; // false after a manual replay under reduced motion: play once, then rest on the after
+    const canRun = () => !document.hidden && inView && root.dataset.mode === "review";
+    const pause = () => {
+      clearTimeout(timer);
+      timer = 0;
     };
-    const canRun = () => inView && !document.hidden && root.dataset.mode === "review";
+    const schedule = () => {
+      if (timer || pos >= plan.length || !canRun()) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        plan[pos++][1]();
+        schedule();
+      }, plan[pos][0]);
+    };
+    const start = (steps: Step[]) => {
+      pause();
+      plan = steps;
+      pos = 0;
+      schedule();
+    };
 
-    const cycle = (fromFound: boolean) => {
-      stop();
-      let t = 0;
-      if (fromFound) {
-        quiet(() => frame("before", true, false));
-        t = 1800; // first paint is the finished review; hold it, then fix
-      } else {
-        quiet(() => frame("before", false, false));
+    // play -> hold the finished after ~2.5 s -> fade back to the before -> play again
+    const cycle = (fromFound: boolean): Step[] => {
+      const s: Step[] = [];
+      if (fromFound) s.push([0, () => quiet(() => frame(true, false))]);
+      else {
+        s.push([0, () => (root.dataset.fade = "")]);
+        s.push([420, () => {
+          quiet(() => frame(false, false));
+          delete root.dataset.fade;
+        }]);
         for (let i = 0; i < N; i++) {
-          at(300 + i * 380, () => (rows[i].dataset.st = "running"));
-          at(300 + i * 380 + 260, () => {
+          s.push([i ? 120 : 700, () => (rows[i].dataset.st = "running")]);
+          s.push([200, () => {
             rows[i].dataset.st = "found";
-            flag(fds[i], true);
-          });
+            flag(fds[i], "data-on", true);
+          }]);
         }
-        t = 300 + N * 380 + 1100;
       }
-      at(t, () => {
-        root.dataset.phase = "after";
-        for (let i = 0; i < N; i++)
-          at(i * 110, () => {
-            rows[i].dataset.st = "done";
-            flag(fxs[i], true);
-          });
-      });
-      const end = t + N * 110 + 700 + 2500;
-      at(end, () => {
-        if (looping && !reduce.matches && canRun()) cycle(false);
-      });
+      // Fixes land one by one, in finding order, ~250 ms apart.
+      for (let i = 0; i < N; i++) s.push([i ? 250 : fromFound ? 1600 : 1200, () => fix(i, true)]);
+      // Hold the finished after ~2.5 s; the checks clear part way so the clean screen has the last look.
+      s.push([1300, () => (root.dataset.clean = "")]);
+      s.push([1800, () => (looping && !reduce.matches ? start(cycle(false)) : undefined)]);
+      return s;
     };
-    const resume = () => {
-      if (reduce.matches) return;
-      if (canRun()) cycle(true);
-      else stop();
+    const finished = () => {
+      pause();
+      quiet(() => {
+        frame(true, true);
+        root.dataset.clean = "";
+      });
     };
 
     // ---- Slide ----
@@ -332,11 +408,10 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
         t.tabIndex = on ? 0 : -1;
       });
       range.disabled = mode !== "slide";
-      stop();
-      if (mode === "review") {
-        if (reduce.matches) quiet(() => frame("after", false, true));
-        else resume();
-      } else quiet(() => frame("before", true, true));
+      pause();
+      delete root.dataset.fade;
+      if (mode === "review") reduce.matches ? finished() : start(cycle(true));
+      else quiet(() => frame(true, false));
     };
     tabs.forEach((t, i) => {
       t.addEventListener("click", () => setMode(t.dataset.mode!));
@@ -353,19 +428,25 @@ const place = (e: El) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%;
     root.querySelector<HTMLButtonElement>("[data-wb-replay]")!.addEventListener("click", () => {
       if (root.dataset.mode !== "review") setMode("review");
       looping = !reduce.matches;
-      cycle(false);
+      start(cycle(false));
     });
 
     // Reduced motion: the finished "after", static; Replay plays it once.
-    if (reduce.matches) quiet(() => frame("after", false, true));
-    reduce.addEventListener("change", () => (reduce.matches ? (stop(), quiet(() => frame("after", false, true))) : ((looping = true), resume())));
+    if (reduce.matches) finished();
+    else start(cycle(true));
+    reduce.addEventListener("change", () => {
+      if (reduce.matches) finished();
+      else {
+        looping = true;
+        start(cycle(true));
+      }
+    });
 
     new IntersectionObserver((entries) => {
-      const was = inView;
       inView = entries.some((e) => e.isIntersecting);
-      if (inView !== was) resume();
+      inView ? schedule() : pause();
     }, { threshold: 0.4 }).observe(screen);
-    document.addEventListener("visibilitychange", resume);
+    document.addEventListener("visibilitychange", () => (document.hidden ? pause() : schedule()));
 
     range.addEventListener("input", () => setSplit(Number(range.value)));
     const fromEvent = (e: PointerEvent) => {

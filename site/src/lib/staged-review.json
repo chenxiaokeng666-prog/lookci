@@ -6,12 +6,23 @@
   "review": {
     "findings": [
       {
+        "check": "a11y",
+        "severity": "warn",
+        "rect": [
+          24,
+          166,
+          326,
+          38
+        ],
+        "note": "text \"Choose the plan th…\" looks truncated"
+      },
+      {
         "check": "placeholder-copy",
         "severity": "warn",
         "rect": [
           83,
-          307,
-          197,
+          287,
+          236,
           26
         ],
         "note": "text \"John Doe\" looks like placeholder copy"
@@ -21,55 +32,55 @@
         "severity": "warn",
         "rect": [
           83,
-          342,
-          291,
+          318,
+          287,
           26
         ],
         "note": "text \"Lorem ipsum dolor sit amet\" looks like placeholder copy"
+      },
+      {
+        "check": "clipped",
+        "severity": "warn",
+        "rect": [
+          316,
+          371,
+          106,
+          44
+        ],
+        "note": "button \"Reading\" extends 29 pt past the screen's right edge"
+      },
+      {
+        "check": "clipped",
+        "severity": "warn",
+        "rect": [
+          39,
+          488,
+          314,
+          55
+        ],
+        "note": "text \"Every plan on every device, …\" extends 14 pt past the bottom of its parent"
+      },
+      {
+        "check": "overlap",
+        "severity": "warn",
+        "rect": [
+          267,
+          507,
+          79,
+          22
+        ],
+        "note": "button \"Skip\" overlaps button \"Premium annual\" by 79×22 pt"
       },
       {
         "check": "contrast",
         "severity": "warn",
         "rect": [
           24,
-          425,
-          314,
+          697,
+          346,
           21
         ],
-        "note": "text \"Cancel anytime. No hidden fees.\" contrast 1.5:1, under 4.5"
-      },
-      {
-        "check": "a11y",
-        "severity": "warn",
-        "rect": [
-          330,
-          476,
-          32,
-          32
-        ],
-        "note": "button \"Info\" target 32×32 pt, under 44"
-      },
-      {
-        "check": "a11y",
-        "severity": "warn",
-        "rect": [
-          24,
-          480,
-          244,
-          29
-        ],
-        "note": "text \"Premium annual subscri…\" looks truncated"
-      },
-      {
-        "check": "overlap",
-        "severity": "warn",
-        "rect": [
-          181,
-          594,
-          47,
-          47
-        ],
-        "note": "button \"Start free trial\" overlaps button \"Skip\" by 47×47 pt"
+        "note": "text \"Cancel anytime. No hidden fees.\" contrast 1.4:1, under 4.5"
       },
       {
         "check": "a11y",
@@ -80,7 +91,7 @@
           346,
           34
         ],
-        "note": "button \"Continue\" target 346×34 pt, under 44"
+        "note": "button \"Start free trial\" target 346×34 pt, under 44"
       },
       {
         "check": "insets",
@@ -91,94 +102,101 @@
           346,
           34
         ],
-        "note": "button \"Continue\" sits in the bottom 34 pt (home indicator)"
-      },
-      {
-        "check": "emoji-icon",
-        "severity": "suggest",
-        "rect": [
-          320,
-          44,
-          47,
-          48
-        ],
-        "note": "button \"🚀\" is only an emoji; use an icon or add text"
+        "note": "button \"Start free trial\" sits in the bottom 34 pt (home indicator)"
       }
     ],
-    "text": "11 checks, 9 findings\nplans  warn     placeholder-copy  83,307 197×26 pt  text \"John Doe\" looks like placeholder copy\nplans  warn     placeholder-copy  83,342 291×26 pt  text \"Lorem ipsum dolor sit amet\" looks like placeholder copy\nplans  warn     contrast          24,425 314×21 pt  text \"Cancel anytime. No hidden fees.\" contrast 1.5:1, under 4.5\nplans  warn     a11y              330,476 32×32 pt  button \"Info\" target 32×32 pt, under 44\nplans  warn     a11y              24,480 244×29 pt  text \"Premium annual subscri…\" looks truncated\nplans  warn     overlap           181,594 47×47 pt  button \"Start free trial\" overlaps button \"Skip\" by 47×47 pt\nplans  warn     a11y              24,820 346×34 pt  button \"Continue\" target 346×34 pt, under 44\nplans  warn     insets            24,820 346×34 pt  button \"Continue\" sits in the bottom 34 pt (home indicator)\nplans  suggest  emoji-icon        320,44 47×48 pt  button \"🚀\" is only an emoji; use an icon or add text\ncached  plans  slop  purple to pink gradient hero: brand choice, keep or change"
+    "text": "11 checks, 9 findings\nplans  warn   a11y              24,166 326×38 pt  text \"Choose the plan th…\" looks truncated\nplans  warn   placeholder-copy  83,287 236×26 pt  text \"John Doe\" looks like placeholder copy\nplans  warn   placeholder-copy  83,318 287×26 pt  text \"Lorem ipsum dolor sit amet\" looks like placeholder copy\nplans  warn   clipped           316,371 106×44 pt  button \"Reading\" extends 29 pt past the screen's right edge\nplans  warn   clipped           39,488 314×55 pt  text \"Every plan on every device, …\" extends 14 pt past the bottom of its parent\nplans  warn   overlap           267,507 79×22 pt  button \"Skip\" overlaps button \"Premium annual\" by 79×22 pt\nplans  warn   contrast          24,697 346×21 pt  text \"Cancel anytime. No hidden fees.\" contrast 1.4:1, under 4.5\nplans  warn   a11y              24,820 346×34 pt  button \"Start free trial\" target 346×34 pt, under 44\nplans  warn   insets            24,820 346×34 pt  button \"Start free trial\" sits in the bottom 34 pt (home indicator)\ncached  plans  slop  purple to pink gradient hero: brand choice, keep or change"
   },
   "reviewAfter": {
     "findings": 0,
     "text": "11 checks, 0 findings"
   },
   "diff": {
-    "text": "plans  CHANGED  pixels 44.62%  (8 semantic)\n  ~ button \"🚀\" → \"Notifications\", moved (-2, 0), resized 47.16×47.82 → 45.2×45.26\n  ~ text \"Supercharge your day\" → \"Choose your plan\"\n  ~ text \"John Doe\" → \"Alex Rivera\"\n  ~ text \"Lorem ipsum dolor sit amet\" → \"Synced across your devices\"\n  ~ text \"Premium annual subscri…\" → \"Premium annual\"\n  ~ button \"Info\" moved (-14, -7), resized 31.83×31.6 → 45.2×45.26\n  ~ button \"Skip\" moved (+63, -13), resized 133.62×51.24 → 125.76×59.78\n  ~ button \"Continue\" moved (0, -90), resized 345.84×34.16 → 345.84×59.78\n\n1 screens: 1 changed",
+    "text": "plans  CHANGED  pixels 43.83%  (10 semantic)\n  ~ text \"Choose the plan th…\" → \"Choose the plan that fits your day\", moved (0, -27), resized 326.19×37.58 → 326.19×73.44\n  ~ text \"John Doe\" → \"Alex Rivera\"\n  ~ text \"Lorem ipsum dolor sit amet\" → \"Synced across your devices\"\n  ~ button \"Focus\" resized 86.46×44.41 → 70.74×44.41\n  ~ button \"Habits\" moved (-18, 0), resized 94.32×44.41 → 78.6×44.41\n  ~ button \"Sleep\" moved (-35, 0), resized 82.53×44.41 → 66.81×44.41\n  ~ button \"Reading\" moved (-53, 0), resized 106.11×44.41 → 90.39×44.41\n  ~ text \"Every plan on every device, synced as you go. Billed yearly after your 7-day free trial ends, unless you cancel in Settings before it is over.\" → \"Billed yearly after a 7-day free trial. Cancel in Settings.\", resized 314.4×54.66 → 314.4×35.87\n  ~ button \"Start free trial\" moved (0, -80), resized 345.84×34.16 → 345.84×56.36\n  + button \"Fitness\"\n  ↕ button \"Skip\" shifted (+24, -458)\n\n1 screens: 1 changed",
     "regions": [
       [
         0,
         0,
         393,
-        282
+        256.5
       ],
       [
         82.5,
-        311,
+        290.5,
         93.5,
         14
       ],
       [
         83,
-        344.5,
+        320.5,
         182.5,
         14
       ],
       [
-        24,
-        428.5,
-        44,
-        11
+        23.5,
+        370.5,
+        27,
+        45
       ],
       [
-        73,
-        428.5,
-        54,
+        39.5,
+        370.5,
+        353.5,
+        45
+      ],
+      [
+        40,
+        492,
+        318.5,
+        77.5
+      ],
+      [
+        40,
+        528.5,
+        115.5,
         13.5
       ],
       [
-        133,
-        428.5,
-        100.5,
-        11
+        160.5,
+        528.5,
+        10,
+        10.5
       ],
       [
-        316,
-        469,
-        46,
-        45.5
-      ],
-      [
-        163.5,
-        484,
-        78,
+        176,
+        528.5,
+        52,
         13.5
       ],
       [
-        180.5,
-        581,
-        189,
-        64
+        94.5,
+        700,
+        100,
+        13.5
+      ],
+      [
+        200,
+        700,
+        63.5,
+        10.5
+      ],
+      [
+        268,
+        700,
+        30,
+        10.5
       ],
       [
         23.5,
-        730.5,
+        739.5,
         346,
-        60
+        57
       ],
       [
         23.5,
-        820,
+        819.5,
         346,
-        34.5
+        35
       ]
     ]
   }
