@@ -33,6 +33,8 @@
 
 | D23 | 2026-12-08 | **AI-discovery is a growth channel: one canonical sentence everywhere, `llms.txt` + Markdown docs + question-shaped pages, MCP/agent directory listings, `lookci init` adds an AGENTS.md section (asks first), comparison pages, monthly 5-prompt check across ChatGPT/Claude/Perplexity/Gemini/Cursor.** Every outward step (listings, PRs to other repos, posts, GitHub metadata wording) needs owner approval. Android appears in the sentence only once D21 lands. Plan: `docs/08-ai-discovery-plan.md`. | Developers increasingly ask an assistant instead of searching; direct rivals are tiny (UI Verify 41★) while adjacent tools (Maestro, mobile-mcp) are big, so being the named answer is cheap and decisive. | Monthly check shows no mention after 3 months → shift effort to partner integrations. |
 
+| D24 | 2026-12-08 | **Design choices are prototypes, not guesses (amends D20).** When a fix has more than one reasonable visual answer, the agent shows 2–4 tiny self-contained HTML options (plain HTML/CSS, labelled A–D, one-line trade-off) and asks the human to pick before implementing. Review mode: per screen. YOLO: unambiguous fixes first, then one choice round at the end. Lives in `skills/lookci/SKILL.md`; no new MCP tool. | Owner: users should see and interact with the options, not just approve a description; a cheap prototype beats a wrong redesign. | Users find the round slow → make it opt-in per run. |
+
 ## Spikes
 
 - **S1 — a11y tree at screenshot instant:** ✅ **RESOLVED (D15).** Full measurements and verified checkboxes in `04-spike-s1-a11y-capture.md`. Real fixtures committed in `test/fixtures/`.

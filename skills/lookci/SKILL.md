@@ -41,6 +41,15 @@ Per changed screen, in order:
 3. Implement only the chosen items, recapture that screen, show `kind: "compare"`.
 4. Move to the next screen.
 
+## Design choices
+
+A fix is a design choice when more than one answer is reasonable: layout, spacing, colour, component, copy tone, any `suggest` item, or a redesign the user asked for. Never pick one silently.
+1. Write ONE self-contained HTML file: 2–4 options side by side, labelled A–D, plain HTML and inline CSS, just enough content to judge (the affected component, not the whole app). One-line trade-off under each.
+2. Show it: your HTML preview/render tool if you have one; otherwise give the file path.
+3. Ask which to use (question UI, recommended option first). Implement only the pick, then continue the pipeline.
+
+Review mode: do this per screen. YOLO: fix the unambiguous items first, then ask about all design choices in one round at the end. Skip it only if the user said not to ask.
+
 ## Rules
 
 - Run `lookci accept` never. Edit `.lookci/baselines/` never. Call `explain_intent` for a regression never; fix it.
