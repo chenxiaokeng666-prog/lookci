@@ -50,3 +50,73 @@ test("the document before --- must be a header mapping, not commands or a scalar
   assert.throws(() => splitFlow("- takeScreenshot: a\n---\n- takeScreenshot: b\n"), /header/);
   assert.throws(() => splitFlow("foo\n---\n- takeScreenshot: a\n"), /header/);
 });
+
+const nestedHeader = "appId: a\n---\n";
+
+test("rejects takeScreenshot nested in inline runFlow commands", () => {
+  const yaml = `${nestedHeader}- runFlow:\n    commands:\n      - tapOn: Go\n      - takeScreenshot: nested\n`;
+  assert.throws(() => splitFlow(yaml), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.match(err.message, /runFlow/);
+    assert.match(err.message, /top level/);
+    return true;
+  });
+});
+
+test("rejects takeScreenshot nested in inline repeat commands", () => {
+  const yaml = `${nestedHeader}- repeat:\n    times: 2\n    commands:\n      - takeScreenshot: nested\n`;
+  assert.throws(() => splitFlow(yaml), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.match(err.message, /repeat/);
+    assert.match(err.message, /top level/);
+    return true;
+  });
+});
+
+test("rejects takeScreenshot nested in inline retry commands", () => {
+  const yaml = `${nestedHeader}- retry:\n    maxRetries: 2\n    commands:\n      - takeScreenshot:\n          path: nested\n`;
+  assert.throws(() => splitFlow(yaml), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.match(err.message, /retry/);
+    assert.match(err.message, /top level/);
+    return true;
+  });
+});
+
+test("a nested flow without a screenshot still splits at the top-level screenshot", () => {
+  const yaml = `${nestedHeader}- runFlow:\n    commands:\n      - tapOn: Go\n- repeat:\n    times: 2\n    commands:\n      - launchApp\n- retry:\n    maxRetries: 1\n    commands:\n      - waitForAnimationToEnd\n- takeScreenshot: top\n`;
+  const { segments } = splitFlow(yaml);
+  assert.deepEqual(segments.map((s) => s.screen), ["top"]);
+  assert.deepEqual(commandsOf(segments[0]!.yaml), [
+    { runFlow: { commands: [{ tapOn: "Go" }] } },
+    { repeat: { times: 2, commands: ["launchApp"] } },
+    { retry: { maxRetries: 1, commands: ["waitForAnimationToEnd"] } },
+  ]);
+});
+
+test("runFlow file references are not followed and do not throw", () => {
+  const stringRef = `${nestedHeader}- runFlow: other.yaml\n- takeScreenshot: top\n`;
+  const objectRef = `${nestedHeader}- runFlow:\n    file: other.yaml\n- takeScreenshot: top\n`;
+  assert.deepEqual(splitFlow(stringRef).segments.map((s) => s.screen), ["top"]);
+  assert.deepEqual(splitFlow(objectRef).segments.map((s) => s.screen), ["top"]);
+});
+
+test("ordinary parameters and text that say takeScreenshot are not screenshot commands", () => {
+  const yaml = `${nestedHeader}- runFlow:\n    commands:\n      - tapOn: takeScreenshot\n      - inputText: "takeScreenshot"\n- takeScreenshot: top\n`;
+  const { segments } = splitFlow(yaml);
+  assert.deepEqual(segments.map((s) => s.screen), ["top"]);
+  assert.deepEqual(commandsOf(segments[0]!.yaml), [
+    { runFlow: { commands: [{ tapOn: "takeScreenshot" }, { inputText: "takeScreenshot" }] } },
+  ]);
+});
+
+test("a screenshot deeper inside nested inline commands names the top-level command", () => {
+  const yaml = `${nestedHeader}- runFlow:\n    commands:\n      - repeat:\n          times: 2\n          commands:\n            - retry:\n                maxRetries: 1\n                commands:\n                  - takeScreenshot: deep\n`;
+  assert.throws(() => splitFlow(yaml), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.match(err.message, /runFlow/);
+    assert.doesNotMatch(err.message, /repeat|retry/);
+    assert.match(err.message, /top level/);
+    return true;
+  });
+});
