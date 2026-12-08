@@ -10,6 +10,12 @@ export type Segment = {
 };
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const NESTED_FLOW_COMMANDS = ["runFlow", "repeat", "retry"] as const;
+type NestedFlowCommand = (typeof NESTED_FLOW_COMMANDS)[number];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function screenshotName(cmd: unknown): string | undefined {
   if (typeof cmd !== "object" || cmd === null || !("takeScreenshot" in cmd)) return undefined;
@@ -21,7 +27,45 @@ function screenshotName(cmd: unknown): string | undefined {
   return name;
 }
 
-// shortcut: takeScreenshot inside runFlow / repeat / retry is not seen; inline those flows or upgrade when a design partner needs it.
+/** A command list item is a screenshot only when its own command key is takeScreenshot. */
+function isScreenshotCommand(cmd: unknown): boolean {
+  return isRecord(cmd) && Object.prototype.hasOwnProperty.call(cmd, "takeScreenshot");
+}
+
+function nestedFlowCommandName(cmd: unknown): NestedFlowCommand | undefined {
+  if (!isRecord(cmd)) return undefined;
+  for (const name of NESTED_FLOW_COMMANDS) {
+    if (Object.prototype.hasOwnProperty.call(cmd, name)) return name;
+  }
+  return undefined;
+}
+
+/** Inline `commands:` of runFlow / repeat / retry. A file reference has none. */
+function inlineCommands(cmd: Record<string, unknown>, name: NestedFlowCommand): unknown[] {
+  const body = cmd[name];
+  if (!isRecord(body) || !Array.isArray(body.commands)) return [];
+  return body.commands;
+}
+
+function commandsContainScreenshot(commands: unknown[]): boolean {
+  const stack: unknown[][] = [commands];
+  const seen = new Set<unknown[]>();
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    for (const cmd of current) {
+      if (isScreenshotCommand(cmd)) return true;
+      const nested = nestedFlowCommandName(cmd);
+      if (!nested || !isRecord(cmd)) continue;
+      const inner = inlineCommands(cmd, nested);
+      if (!seen.has(inner)) stack.push(inner);
+    }
+  }
+  return false;
+}
+
+// shortcut: a takeScreenshot inside a runFlow file reference is not followed; inline that flow or upgrade when a design partner needs it.
 export function splitFlow(text: string): { segments: Segment[] } {
   const docs = parseAllDocuments(text);
   const errors = docs.flatMap((d) => d.errors);
@@ -40,6 +84,10 @@ export function splitFlow(text: string): { segments: Segment[] } {
   for (const cmd of commands) {
     const screen = screenshotName(cmd);
     if (screen === undefined) {
+      const container = nestedFlowCommandName(cmd);
+      if (container && isRecord(cmd) && commandsContainScreenshot(inlineCommands(cmd, container))) {
+        throw new Error(`takeScreenshot inside ${container} is not captured: move the takeScreenshot to the top level`);
+      }
       pending.push(cmd);
       continue;
     }
