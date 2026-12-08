@@ -2,7 +2,7 @@
 
 **Deterministic visual review for real mobile app screens. Runs on your Mac, any stack. Your coding agent checks every screen before you do.**
 
-> **Status: pre-alpha.** The diff engine, store, CLI, MCP server, and real-simulator capture (Spike S1, [`docs/04`](docs/04-spike-s1-a11y-capture.md)) are built and verified end-to-end on iOS 26.3 + Maestro 2.13.0. Install with `npm i -g lookci`.
+> **Status: pre-alpha.** The diff engine, store, CLI, MCP server, and real-simulator capture (Spike S1, [`docs/04`](docs/04-spike-s1-a11y-capture.md)) are built and verified end-to-end on iOS 26.3 + Maestro 2.13.0. Not on npm yet.
 
 ## What it does
 
@@ -23,12 +23,13 @@ onboarding-2  NEW (no baseline)
 
 lookci never builds your app. Point it at the `.app` your CI or Xcode already produces.
 
-## Quickstart
+## Quickstart (from source)
 
 Needs macOS, Xcode with an iOS simulator, [Maestro](https://docs.maestro.dev), Node ≥ 22.18.
 
 ```sh
-npm i -g lookci
+git clone https://github.com/ychetra/lookci && cd lookci
+npm install && npm run build && npm link
 
 cd ~/your-app
 lookci init            # writes lookci.yml; set app, flows, device
