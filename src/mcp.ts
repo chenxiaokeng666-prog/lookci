@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { formatAudit, formatDiff } from "./report.ts";
-import { CHECKS, reviewRun, formatReview } from "./review.ts";
+import { CHECKS, annotatedScreen, compareScreen, reviewRun, formatReview } from "./review.ts";
 import { auditRun, compareRun, CONCERNS, type Store } from "./store.ts";
 
 export type CaptureRequest = { screens?: string[]; affectedSince?: string };
@@ -78,18 +78,24 @@ export function createServer(deps: ServerDeps): McpServer {
   server.registerTool(
     "screen",
     {
-      description: "Fetch one screen as a PNG (current, baseline, or the diff image) or its accessibility tree as JSON (a11y).",
+      description:
+        "Fetch one screen as a PNG (current, baseline, or the diff image) or its accessibility tree as JSON (a11y). `annotated` is the current PNG with each `review` finding boxed and numbered in the order `review` prints them, so you can show the human what you found. `compare` is baseline | arrow | current with findings on the baseline and green checks where they are fixed; needs an accepted baseline.",
       inputSchema: {
         screen: z.string(),
-        kind: z.enum(["current", "baseline", "diff", "a11y"]),
+        kind: z.enum(["current", "baseline", "diff", "a11y", "annotated", "compare"]),
         runId,
       },
     },
     guard(async (args) => {
+      const image = (png: Buffer): ToolResult => ({ content: [{ type: "image", data: png.toString("base64"), mimeType: "image/png" }] });
+      if (args.kind === "annotated" || args.kind === "compare") {
+        const masks = (await deps.getConfig())?.determinism.masks;
+        if (args.kind === "compare") return image(await compareScreen(store, args.runId, args.screen, masks));
+        const r = await reviewRun(store, { runId: args.runId, masks, screens: [args.screen] });
+        return image(await annotatedScreen(store, r.runId, args.screen, r.findings));
+      }
       const data = await store.readScreen(args.runId, args.screen, args.kind);
-      return args.kind === "a11y"
-        ? text(data.toString("utf8"))
-        : { content: [{ type: "image", data: data.toString("base64"), mimeType: "image/png" }] };
+      return args.kind === "a11y" ? text(data.toString("utf8")) : image(data);
     }),
   );
 

@@ -7,6 +7,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { A11yNode } from "../src/a11y.ts";
 import { fingerprintId } from "../src/fingerprint.ts";
+import { PNG } from "pngjs";
+import { compareGap } from "../src/annotate.ts";
 import { createServer } from "../src/mcp.ts";
 import { openStore } from "../src/store.ts";
 import { png } from "./helpers.ts";
@@ -183,4 +185,24 @@ test("review caches swarm verdicts by screen content (PNG + tree + baseline + ma
   // An empty slice is an error, never "every screen" or "every check".
   assert.equal((await call("review", { screens: [] })).isError, true);
   assert.equal((await call("review", { checks: [] })).isError, true);
+});
+
+test("screen kind annotated draws the review findings; compare needs a baseline", async () => {
+  const { store, runId, call, textOf } = await connect();
+  const img = await call("screen", { screen: "home", kind: "annotated" });
+  const block = (img.content as { type: string; data?: string; mimeType?: string }[])[0]!;
+  assert.equal(block.type, "image");
+  assert.equal(block.mimeType, "image/png");
+  const drawn = PNG.sync.read(Buffer.from(block.data!, "base64"));
+  assert.deepEqual([drawn.width, drawn.height], [10, 10]);
+  assert.notDeepEqual([...drawn.data.subarray(0, 4)], [255, 255, 255, 255]); // the outline covers the corner
+
+  const none = await call("screen", { screen: "home", kind: "compare" });
+  assert.equal(none.isError, true);
+  assert.match(textOf(none), /no baseline/i);
+
+  await store.accept(runId);
+  const cmp = await call("screen", { screen: "home", kind: "compare" });
+  const out = PNG.sync.read(Buffer.from((cmp.content as { data: string }[])[0]!.data, "base64"));
+  assert.equal(out.width, 10 + compareGap(1) + 10);
 });
