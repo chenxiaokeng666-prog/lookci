@@ -179,3 +179,24 @@ test("after a failed capture, diff/audit/review/accept refuse the stale run inst
   }
   assert.equal(run(dir, "diff", "--run", r1).code, 0);
 });
+
+test("review --screens --check prints the sliced findings and rejects unknown checks", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  for (const k of ["home", "about"]) await store.writeScreen(r1, k, { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  const rv = run(dir, "review", "--screens", "about", "--check", "a11y");
+  assert.equal(rv.code, 0, rv.out);
+  assert.match(rv.out, /^1 check, 1 finding\nabout  warn   a11y   0,0 10×10 pt  button "Save" target 10×10 pt, under 44\n/);
+  assert.doesNotMatch(rv.out, /home/);
+  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8"), /<h2>home/);
+  const bad = run(dir, "review", "--check", "vibes");
+  assert.equal(bad.code, 2);
+  assert.match(bad.out, /Unknown check "vibes"/);
+  for (const flag of ["--screens", "--check"]) {
+    const empty = run(dir, "review", flag, ",");
+    assert.equal(empty.code, 2, `${flag} ,`);
+    assert.match(empty.out, /Empty screens or checks/);
+  }
+});

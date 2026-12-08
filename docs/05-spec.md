@@ -103,7 +103,7 @@ Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__loo
 | `diff` | `{ runId?: string }` (default: latest run, which must have finished) | §3.3 text | M1 |
 | `screen` | `{ screen: string, kind: "current" \| "baseline" \| "diff" \| "a11y", runId? }` | PNG image content, or tree JSON | M1 |
 | `audit` | `{ runId? }` | §3.4 findings as text | M1 |
-| `review` | `{ runId? }` | 4 checks (a11y, copy, layout, pixel): one line per finding with rect in pt (docs/06-ux-cases.md, D17) | M1 |
+| `review` | `{ runId?, screens?, checks?, verdicts? }` | 4 checks (a11y, copy, layout, pixel): one line per finding with rect in pt (docs/06-ux-cases.md, D17). `screens`/`checks` slice it; `verdicts` stores swarm verdicts, listed as `cached` lines while the screen's PNG + tree + baseline + masks hash is unchanged (D19) | M1 |
 | `explain_intent` | `{ screen: string, note: string, runId? }` | ack; note stored in `intent.json`, shown in review HTML and later the PR | M1 |
 | `pr_status` | `{ pr: number }` | portal check state + reviewer comments | **M2** (no stub in M1: dead tools waste agent tokens) |
 

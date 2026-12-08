@@ -2,9 +2,10 @@
 import { auditA11y, flatten, type A11yElement, type A11yNode, type Frame } from "./a11y.ts";
 import { z } from "zod";
 import { diffPixels, PixelImageError } from "./pixel.ts";
-import { maskRects, pixelScale, pngWidth, stripMasked, type Store } from "./store.ts";
+import { maskRects, pixelScale, pngWidth, stripMasked, type Concern, type Store } from "./store.ts";
 
-export type Check = "a11y" | "copy" | "layout" | "pixel";
+export const CHECKS = ["a11y", "copy", "layout", "pixel"] as const;
+export type Check = (typeof CHECKS)[number];
 export type Severity = "error" | "warn" | "info";
 export type Finding = { check: Check; screen: string; rect: [number, number, number, number]; severity: Severity; note: string };
 export type Capture = { png: Buffer; tree: A11yNode };
@@ -151,9 +152,13 @@ function pixelFindings(screen: string, current: Capture, baseline: Capture, mask
   return findings;
 }
 
-function treeFindings(screen: string, tree: A11yNode, maskIds: Set<string>): Finding[] {
+function treeFindings(screen: string, tree: A11yNode, maskIds: Set<string>, checks: readonly Check[] = CHECKS): Finding[] {
   const unmasked = stripMasked(tree, maskIds);
-  return [...a11yFindings(screen, tree), ...copyFindings(screen, unmasked), ...layoutFindings(screen, unmasked)];
+  return [
+    ...(checks.includes("a11y") ? a11yFindings(screen, tree) : []),
+    ...(checks.includes("copy") ? copyFindings(screen, unmasked) : []),
+    ...(checks.includes("layout") ? layoutFindings(screen, unmasked) : []),
+  ];
 }
 
 export function reviewScreen(screen: string, current: Capture, opts: { baseline?: Capture; masks?: string[] } = {}): Finding[] {
@@ -180,14 +185,22 @@ type SkippedChecks = Partial<Record<
 >>;
 
 /** Review each screen independently so a damaged artifact does not hide other findings. */
-export async function reviewRun(store: Store, opts: { runId?: string; masks?: string[] } = {}) {
+export async function reviewRun(store: Store, opts: { runId?: string; masks?: string[]; screens?: string[]; checks?: readonly Check[] } = {}) {
   const run = await store.finishedRun(opts.runId);
+  if (opts.screens?.length === 0 || opts.checks?.length === 0) throw new Error("Empty screens or checks list; omit it to review everything");
+  const checks = opts.checks ? [...new Set(opts.checks)] : CHECKS;
+  const unknown = opts.checks?.filter((c) => !CHECKS.includes(c)) ?? [];
+  if (unknown.length) throw new Error(`Unknown check ${JSON.stringify(unknown[0])}; use ${CHECKS.join(", ")}`);
+  const missing = opts.screens?.filter((s) => !Object.hasOwn(run.screens, s)) ?? [];
+  if (missing.length) throw new Error(`Run ${run.runId} has no screen(s): ${missing.join(", ")}`);
+  const verdicts: Record<string, Partial<Record<Concern, string>>> = {};
   const baselineKeys = new Set(await store.baselineKeys(run.fingerprintId));
   const maskIds = new Set(opts.masks ?? []);
   const findings: Finding[] = [];
   const skipped: SkippedChecks = {};
   const skip = (reason: keyof SkippedChecks, screen: string) => (skipped[reason] ??= []).push(screen);
-  for (const screen of Object.keys(run.screens).sort()) {
+  for (const screen of (opts.screens ? [...new Set(opts.screens)] : Object.keys(run.screens)).sort()) {
+    verdicts[screen] = await store.readVerdicts(run.runId, screen, opts.masks);
     const tree = await store.readScreen(run.runId, screen, "a11y")
       .then((json) => storedTree.parse(JSON.parse(json.toString("utf8"))))
       .catch(() => undefined);
@@ -195,8 +208,9 @@ export async function reviewRun(store: Store, opts: { runId?: string; masks?: st
       skip("all checks skipped, unreadable a11y tree", screen);
       continue;
     }
-    const screenFindings = treeFindings(screen, tree, maskIds);
-    if (run.screens[screen]?.stable === false) skip("pixel skipped, capture did not settle", screen);
+    const screenFindings = treeFindings(screen, tree, maskIds, checks);
+    if (!checks.includes("pixel")) { /* sliced out: no pixel work, no skip line */ }
+    else if (run.screens[screen]?.stable === false) skip("pixel skipped, capture did not settle", screen);
     else if (!baselineKeys.has(screen)) skip("pixel skipped, no baseline", screen);
     else {
       const baseline = await store.readBaseline(run.fingerprintId, screen)
@@ -216,7 +230,7 @@ export async function reviewRun(store: Store, opts: { runId?: string; masks?: st
     }
     findings.push(...screenFindings.sort(byPlace));
   }
-  return { findings, skipped, partial: run.partial };
+  return { runId: run.runId, findings, skipped, partial: run.partial, checks: checks.length, verdicts };
 }
 
 function byPlace(a: Finding, b: Finding): number {
@@ -230,10 +244,14 @@ function byPlace(a: Finding, b: Finding): number {
 }
 
 /** Agent-facing text: one header line, then one line per finding. */
-export function formatReview(findings: Finding[], skipped: SkippedChecks = {}, partial = false): string {
+export function formatReview(
+  findings: Finding[], skipped: SkippedChecks = {}, partial = false,
+  opts: { checks?: number; verdicts?: Record<string, Partial<Record<Concern, string>>> } = {},
+): string {
+  const checks = opts.checks ?? CHECKS.length;
   const w = findings.reduce((width, f) => Math.max(width, f.screen.length), 0);
   const incomplete = Object.keys(skipped).length > 0 || partial;
-  const header = incomplete && findings.length === 0 ? "Review incomplete" : "4 checks";
+  const header = incomplete && findings.length === 0 ? "Review incomplete" : `${checks} check${checks === 1 ? "" : "s"}`;
   const lines = [`${header}, ${findings.length} finding${findings.length === 1 ? "" : "s"}`];
   for (const f of findings) {
     const [x, y, width, height] = f.rect;
@@ -243,5 +261,8 @@ export function formatReview(findings: Finding[], skipped: SkippedChecks = {}, p
     if (screens.length) lines.push(`${reason}: ${screens.join(", ")}`);
   }
   if (partial) lines.push("Partial capture, reviewed only the screens captured");
+  for (const [screen, byConcern] of Object.entries(opts.verdicts ?? {})) {
+    for (const [concern, note] of Object.entries(byConcern)) lines.push(`cached  ${screen}  ${concern}  ${escape(note)}`);
+  }
   return lines.join("\n");
 }
