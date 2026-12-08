@@ -49,7 +49,7 @@ export function captureText(s: CaptureSummary): string {
 
 export function createServer(deps: ServerDeps): McpServer {
   const { store } = deps;
-  const server = new McpServer({ name: "lookci", version: "0.0.1" });
+  const server = new McpServer({ name: "lookci", version: "0.1.0" });
   const runId = z.string().optional().describe("Run id; default is the latest run");
 
   server.registerTool(
