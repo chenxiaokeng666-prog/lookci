@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Script } from "node:vm";
 import type { ScreenResult } from "../src/report.ts";
 import { acceptCommand, reviewPage, type ViewerScreen } from "../src/viewer.ts";
 
@@ -85,4 +86,10 @@ test("labels from the app under test cannot break out of the embedded JSON or th
   const d = data(html);
   assert.equal(d.screens[0]!.changes[0]!.text, `+ button ${JSON.stringify(evil)}`);
   assert.equal(d.screens[0]!.intent, evil);
+});
+
+test("every inline page script parses", () => {
+  const scripts = [...reviewPage(run, []).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+  assert.ok(scripts.length, "page has an inline script");
+  for (const body of scripts) new Script(body); // throws on a SyntaxError
 });

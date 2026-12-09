@@ -277,8 +277,8 @@ function fill(id, img, empty, layers) {
 function show() {
   const s = D.screens[idx];
   renderList();
-  const cur = $("#screens [aria-current]");
-  if (cur && !narrow.matches) cur.scrollIntoView({ block: "nearest" }); // on narrow it would scroll the whole page
+  const row = $("#screens [aria-current]");
+  if (row && !narrow.matches) row.scrollIntoView({ block: "nearest" }); // on narrow it would scroll the whole page
   if (!s) { $("#title").textContent = "No screens in this run"; return; }
   // A missing or resized screen has nothing to swipe against: it stays side by side.
   const swipe = mode === "swipe" && s.base && s.cur && !s.sizeMismatch;
