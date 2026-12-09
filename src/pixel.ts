@@ -159,3 +159,28 @@ export function diffPixels(a: Buffer, b: Buffer, opts: PixelOptions = {}): Pixel
 export function samePixels(a: Buffer, b: Buffer, masks: Frame[] = []): boolean {
   return diffPixels(a, b, { masks, image: false }).changedPixels === 0;
 }
+
+/**
+ * The review page's overlay: a diff image's changed pixels (pure red) on a transparent background,
+ * plus the changed rows merged into [start, end) bands for the change gutter.
+ */
+export function changeMask(diffPng: Buffer): { png: Buffer; bands: [number, number][] } {
+  const diff = PNG.sync.read(diffPng);
+  const out = new PNG({ width: diff.width, height: diff.height }); // zero-filled = transparent
+  const bands: [number, number][] = [];
+  for (let y = 0; y < diff.height; y++) {
+    let changed = false;
+    for (let x = 0; x < diff.width; x++) {
+      const i = (y * diff.width + x) * 4;
+      if (diff.data[i] !== 255 || diff.data[i + 1] !== 0 || diff.data[i + 2] !== 0) continue;
+      out.data[i] = 255;
+      out.data[i + 3] = 255;
+      changed = true;
+    }
+    if (!changed) continue;
+    const last = bands.at(-1);
+    if (last && y - last[1] < CELL_PX) last[1] = y + 1;
+    else bands.push([y, y + 1]);
+  }
+  return { png: PNG.sync.write(out), bands };
+}

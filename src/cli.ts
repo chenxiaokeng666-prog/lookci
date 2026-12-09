@@ -10,7 +10,10 @@ import { loadConfig, VARIANTS, type Config } from "./config.ts";
 import { captureText, createServer, diffText, perRun } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
 import { annotatedScreen, formatReview, reviewRun, type Check, type Finding } from "./review.ts";
-import { auditRun, compareRun, openStore, runLabel, type Store } from "./store.ts";
+import type { A11yNode } from "./a11y.ts";
+import { changeMask } from "./pixel.ts";
+import { auditRun, compareRun, maskRects, openStore, pixelScale, pngWidth, runLabel, type Store } from "./store.ts";
+import { reviewPage, type ViewerScreen } from "./viewer.ts";
 
 const USAGE = `Usage: lookci <command> [options]
 
@@ -40,7 +43,6 @@ const OPTIONS = {
 };
 
 const EXAMPLE = new URL("../examples/lookci.yml", import.meta.url);
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
@@ -50,7 +52,6 @@ async function review(store: Store, config: Config | undefined, runId: string | 
   const intent = await store.readIntent(run.runId);
   const dir = join(store.root, "runs", run.runId);
   const base = relative(dir, join(store.root, "baselines", run.fingerprintId));
-  const img = (src: string, alt: string) => `<figure><img src="${esc(src)}" alt="${alt}"><figcaption>${alt}</figcaption></figure>`;
   await mkdir(join(dir, "annotated"), { recursive: true });
   const annotated = new Set<string>();
   for (const { screen, status } of results) {
@@ -61,29 +62,34 @@ async function review(store: Store, config: Config | undefined, runId: string | 
       .then((png) => writeFile(join(dir, "annotated", `${screen}.png`), png))
       .then(() => annotated.add(screen), () => {});
   }
-  const sections = results.map((r) => {
-    const imgs = [
-      annotated.has(r.screen) && img(`annotated/${r.screen}.png`, "annotated"),
-      r.status !== "new" && img(`${base}/${r.screen}.png`, "baseline"),
-      r.status !== "missing" && img(`${r.screen}.png`, "current"),
-      r.status === "changed" && r.pixelRatio && !r.sizeMismatch && img(`diffs/${r.screen}.png`, "diff"),
-    ].filter(Boolean);
-    const changes = r.changes.map((c) => {
-      const el = c.kind === "added" ? c.after : c.before;
-      return `<li>${c.kind} ${esc(el.role)} ${esc(el.label ?? "")}</li>`;
-    });
-    const pct = r.pixelRatio ? ` · ${(r.pixelRatio * 100).toFixed(2)}%` : "";
-    const note = Object.hasOwn(intent, r.screen) ? intent[r.screen] : undefined;
-    return `<section class="${r.status}"><h2>${esc(r.screen)} <small>${r.status}${pct}</small></h2>
-${note ? `<p class="intent">Intent: ${esc(note)}</p>` : ""}${changes.length ? `<ul>${changes.join("")}</ul>` : ""}<div class="imgs">${imgs.join("")}</div></section>`;
-  });
-  const html = `<!doctype html><meta charset="utf-8"><title>lookci ${esc(run.runId)}</title>
-<style>body{font:14px system-ui;margin:24px;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}
-section{border-top:1px solid #8884;padding:12px 0}.unchanged{opacity:.6}.imgs{display:flex;gap:12px;flex-wrap:wrap}
-img{max-width:260px;border:1px solid #8886}figure{margin:0}.intent{font-style:italic}small{font-weight:400;color:#888}
-@media print{body{margin:0;background:#fff;color:#000}section{break-after:page;break-inside:avoid;border:0}.unchanged{opacity:1}img{max-width:30vw}}</style>
-<h1>Run ${esc(run.runId)}</h1><p>Fingerprint ${esc(run.fingerprintId)}. Accept with <code>lookci accept --run ${esc(run.runId)}</code>.</p>
-${sections.join("\n")}`;
+  const masks = new Set(config?.determinism.masks);
+  const image = async (src: string, png: Buffer, tree: A11yNode) => {
+    const width = pngWidth(png);
+    return { src, width, height: png.readUInt32BE(20), scale: pixelScale(tree, width), masks: maskRects(tree, masks, width) };
+  };
+  await mkdir(join(dir, "masks"), { recursive: true });
+  const screensData: ViewerScreen[] = [];
+  for (const r of results) {
+    const s: ViewerScreen = { result: r, annotated: annotated.has(r.screen) ? `annotated/${r.screen}.png` : undefined };
+    if (Object.hasOwn(intent, r.screen)) s.intent = intent[r.screen];
+    if (r.status !== "new") {
+      const b = await store.readBaseline(run.fingerprintId, r.screen);
+      s.baseline = await image(`${base}/${r.screen}.png`, b.png, b.tree);
+    }
+    if (r.status !== "missing") {
+      const png = await store.readScreen(run.runId, r.screen, "current");
+      const tree = JSON.parse((await store.readScreen(run.runId, r.screen, "a11y")).toString("utf8")) as A11yNode;
+      s.current = await image(`${r.screen}.png`, png, tree);
+      if (r.status === "changed" && r.pixelRatio && !r.sizeMismatch) {
+        // A red-on-transparent copy of the diff, laid over the dimmed capture; diffs/ stays as the MCP returns it.
+        const { png: mask, bands } = changeMask(await store.readScreen(run.runId, r.screen, "diff"));
+        await writeFile(join(dir, "masks", `${r.screen}.png`), mask);
+        Object.assign(s.current, { mask: `masks/${r.screen}.png`, rows: bands });
+      }
+    }
+    screensData.push(s);
+  }
+  const html = reviewPage(run, screensData);
   const file = join(dir, "review.html");
   await writeFile(file, html);
   return file;

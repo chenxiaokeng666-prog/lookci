@@ -25,15 +25,18 @@ const delta = (b: A11yElement, a: A11yElement) =>
 const resized = (b: A11yElement, a: A11yElement) =>
   Math.abs(a.frame.width - b.frame.width) > SIZE_TOLERANCE_PT || Math.abs(a.frame.height - b.frame.height) > SIZE_TOLERANCE_PT;
 
-function changeLines(changes: A11yChange[]): { lines: string[]; semantic: number } {
-  const lines: string[] = [];
-  const shifts = new Map<string, A11yElement[]>();
+/** One line of a screen's change list, with the elements it is about (before and after). */
+export type ChangeItem = { line: string; before: A11yElement[]; after: A11yElement[] };
+
+export function changeItems(changes: A11yChange[]): { items: ChangeItem[]; semantic: number } {
+  const items: ChangeItem[] = [];
+  const shifts = new Map<string, { before: A11yElement; after: A11yElement }[]>();
   for (const c of changes) {
-    if (c.kind === "added") lines.push(`  + ${describe(c.after)}${idTag(c.after)}`);
-    else if (c.kind === "removed") lines.push(`  - ${describe(c.before)}${idTag(c.before)}`);
+    if (c.kind === "added") items.push({ line: `+ ${describe(c.after)}${idTag(c.after)}`, before: [], after: [c.after] });
+    else if (c.kind === "removed") items.push({ line: `- ${describe(c.before)}${idTag(c.before)}`, before: [c.before], after: [] });
     else if (c.fields.length === 1 && c.fields[0] === "frame" && !resized(c.before, c.after)) {
       const key = delta(c.before, c.after).join(",");
-      shifts.set(key, [...(shifts.get(key) ?? []), c.before]);
+      shifts.set(key, [...(shifts.get(key) ?? []), c]);
     } else {
       const { before: b, after: a } = c;
       const parts: string[] = [];
@@ -45,17 +48,19 @@ function changeLines(changes: A11yChange[]): { lines: string[]; semantic: number
         if (dx || dy) parts.push(`moved (${signed(dx)}, ${signed(dy)})`);
         if (resized(b, a)) parts.push(`resized ${b.frame.width}×${b.frame.height} → ${a.frame.width}×${a.frame.height}`);
       }
-      lines.push(`  ~ ${describe(b)} ${parts.join(", ")}${idTag(b)}`);
+      items.push({ line: `~ ${describe(b)} ${parts.join(", ")}${idTag(b)}`, before: [b], after: [a] });
     }
   }
-  const semantic = lines.length;
-  for (const [key, els] of shifts) {
+  const semantic = items.length;
+  for (const [key, pairs] of shifts) {
     const [dx, dy] = key.split(",").map(Number) as [number, number];
     const where = `(${signed(dx)}, ${signed(dy)})`;
-    if (els.length >= SHIFT_GROUP_MIN) lines.push(`  ↕ ${els.length} elements shifted ${where}`);
-    else for (const el of els) lines.push(`  ↕ ${describe(el)} shifted ${where}${idTag(el)}`);
+    const before = pairs.map((p) => p.before);
+    const after = pairs.map((p) => p.after);
+    if (pairs.length >= SHIFT_GROUP_MIN) items.push({ line: `↕ ${pairs.length} elements shifted ${where}`, before, after });
+    else for (const p of pairs) items.push({ line: `↕ ${describe(p.before)} shifted ${where}${idTag(p.before)}`, before: [p.before], after: [p.after] });
   }
-  return { lines, semantic };
+  return { items, semantic };
 }
 
 export function formatDiff(results: ScreenResult[], opts: { noBaselineFor?: string } = {}): string {
@@ -71,7 +76,8 @@ export function formatDiff(results: ScreenResult[], opts: { noBaselineFor?: stri
     else if (r.status === "missing") out.push(`${name}MISSING (in baseline, not captured)`);
     else if (r.status === "unchanged") out.push(`${name}unchanged${unstable}`);
     else {
-      const { lines, semantic } = changeLines(r.changes);
+      const { items, semantic } = changeItems(r.changes);
+      const lines = items.map((i) => `  ${i.line}`);
       const pixels = `pixels ${((r.pixelRatio ?? 0) * 100).toFixed(2)}%`;
       out.push(`${name}CHANGED  ${pixels}  (${semantic} semantic)${unstable}`, ...lines);
     }

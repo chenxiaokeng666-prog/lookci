@@ -51,7 +51,8 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   assert.equal(rv.code, 0, rv.out);
   const html = await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8");
   assert.match(html, /Renamed &lt;Save&gt;/);
-  assert.match(html, /diffs\/home\.png/);
+  assert.match(html, /masks\/home\.png/);
+  await readFile(join(dir, ".lookci", "runs", r2, "masks", "home.png")); // the red change overlay exists
   assert.match(html, /annotated\/home\.png/);
   assert.match(html, /@media print\{.*section\{break-after:page/);
   const drawn = await readFile(join(dir, ".lookci", "runs", r2, "annotated", "home.png"));
@@ -160,7 +161,7 @@ test("review shows no diff image when the screen size changed", async () => {
   await store.writeScreen(r2, "home", { png: png(12, 12, [255, 255, 255]), tree: tree("Save"), stable: true });
   await store.finishRun(r2);
   assert.equal(run(dir, "review").code, 0);
-  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8"), /diffs\/home\.png/);
+  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8"), /masks\/home\.png/);
 });
 
 test("unknown command prints usage and exits 2", () => {
