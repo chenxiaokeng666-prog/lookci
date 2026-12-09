@@ -1,0 +1,15 @@
+{
+  "projectName": "lookci",
+  "projectOwner": "ychetra",
+  "repoType": "github",
+  "repoHost": "https://github.com",
+  "files": ["README.md"],
+  "imageSize": 64,
+  "commit": false,
+  "contributorsPerLine": 7,
+  "contributors": [
+    { "login": "ychetra", "name": "ychetra", "avatar_url": "https://avatars.githubusercontent.com/ychetra", "profile": "https://github.com/ychetra", "contributions": ["code", "doc", "maintenance"] },
+    { "login": "miafratu67-lab", "name": "miafratu67-lab", "avatar_url": "https://avatars.githubusercontent.com/miafratu67-lab", "profile": "https://github.com/miafratu67-lab", "contributions": ["code"] },
+    { "login": "chenxiaokeng666-prog", "name": "chenxiaokeng666-prog", "avatar_url": "https://avatars.githubusercontent.com/chenxiaokeng666-prog", "profile": "https://github.com/chenxiaokeng666-prog", "contributions": ["code"] }
+  ]
+}

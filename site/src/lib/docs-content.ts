@@ -15,7 +15,7 @@ lookci review      # findings + local HTML: baseline / current / diff`;
 export const prereqs = ["macOS + Xcode simulator", "Node ≥ 22.18", "Maestro 2.x", "Java 17+"];
 
 export const commands: { cmd: string; args: string; desc: string; tag?: string; human?: boolean }[] = [
-  { cmd: "init", args: "", desc: "Write an example lookci.yml" },
+  { cmd: "init", args: "[--agents-md]", desc: "Write an example lookci.yml; --agents-md adds the lookci loop to AGENTS.md" },
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
   { cmd: "diff", args: "[--run <id>] [--json]", desc: "Compare with baselines", tag: "exit 1 on change" },
   { cmd: "review", args: "[--run <id>] [--screens a,b] [--check <names>]", desc: "Run the 11 checks, write review.html with numbered findings" },

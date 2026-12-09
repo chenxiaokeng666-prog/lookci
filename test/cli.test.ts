@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
@@ -26,6 +26,31 @@ test("init writes a lookci.yml once", async () => {
   assert.equal(run(dir, "init").code, 0);
   assert.match(await readFile(join(dir, "lookci.yml"), "utf8"), /^version: 1/m);
   assert.equal(run(dir, "init").code, 2);
+});
+
+test("init --agents-md adds one lookci section to AGENTS.md, and running it again changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const first = run(dir, "init", "--agents-md");
+  assert.equal(first.code, 0, first.out);
+  const once = await readFile(join(dir, "AGENTS.md"), "utf8");
+  assert.match(once, /<!-- lookci:agents-md -->/);
+  assert.match(once, /Never run `lookci accept`/);
+  const again = run(dir, "init", "--agents-md");
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /already/);
+  assert.equal(await readFile(join(dir, "AGENTS.md"), "utf8"), once);
+});
+
+test("init --agents-md appends to an existing CLAUDE.md and keeps its text; plain init never writes it", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  assert.equal(run(dir, "init").code, 0);
+  await assert.rejects(readFile(join(dir, "AGENTS.md")));
+  await writeFile(join(dir, "CLAUDE.md"), "# My rules\n\nUse tabs.\n");
+  const r = run(dir, "init", "--agents-md");
+  assert.equal(r.code, 0, r.out);
+  const text = await readFile(join(dir, "CLAUDE.md"), "utf8");
+  assert.ok(text.startsWith("# My rules\n\nUse tabs.\n\n<!-- lookci:agents-md -->"), text);
+  await assert.rejects(readFile(join(dir, "AGENTS.md")));
 });
 
 test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review writes HTML", async () => {

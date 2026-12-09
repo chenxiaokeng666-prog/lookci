@@ -6,7 +6,7 @@
 
 Pixel + accessibility-tree diffs from the Maestro flows you already have. Claude Code, Codex and any MCP client check every screen before you do.
 
-[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platforms: iOS and Android](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey.svg)](#how-it-stays-deterministic) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
+[![CI](https://github.com/ychetra/lookci/actions/workflows/ci.yml/badge.svg)](https://github.com/ychetra/lookci/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![MCP server](https://img.shields.io/badge/MCP-server-111111.svg)](#use-with-coding-agents) [![Platforms: iOS and Android](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey.svg)](#how-it-stays-deterministic) [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ychetra/lookci) [![Good first issues](https://img.shields.io/github/issues/ychetra/lookci/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/ychetra/lookci/labels/good%20first%20issue)
 
 [Website](https://ychetra.github.io/lookci/) · [Docs](https://ychetra.github.io/lookci/docs/) · [MCP setup](https://ychetra.github.io/lookci/docs/mcp/) · [Discussions](https://github.com/ychetra/lookci/discussions)
 
@@ -58,6 +58,7 @@ npm i -g github:ychetra/lookci   # builds on install; npm release soon
 
 cd ~/your-app
 lookci init            # writes lookci.yml; set app, flows, device
+                       # --agents-md also tells your agent the review loop
 lookci capture         # run flows, store screens in .lookci/
 lookci accept          # first run: accept as baseline
 # … change UI …
@@ -115,6 +116,8 @@ Full rules and status: [`docs/05-spec.md`](docs/05-spec.md) §2.
 
 ## Roadmap
 
+Details and open issues: [`ROADMAP.md`](ROADMAP.md).
+
 | | |
 |---|---|
 | **S1** | ✅ verified capture on iOS 26.3 via persistent `maestro mcp`; real fixtures committed (D15) |
@@ -133,6 +136,16 @@ Read [`AGENTS.md`](AGENTS.md) first; decisions are in [`docs/02-decision-log.md`
 ## Contributing
 
 Issues and pull requests are welcome. Start with a [good first issue](https://github.com/ychetra/lookci/labels/good%20first%20issue), ask questions in [Discussions](https://github.com/ychetra/lookci/discussions), and read [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+### Contributors
+
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<table><tr>
+<td align="center"><a href="https://github.com/ychetra"><img src="https://avatars.githubusercontent.com/ychetra?s=64" width="64" alt=""/><br/><sub>ychetra</sub></a></td>
+<td align="center"><a href="https://github.com/miafratu67-lab"><img src="https://avatars.githubusercontent.com/miafratu67-lab?s=64" width="64" alt=""/><br/><sub>miafratu67-lab</sub></a></td>
+<td align="center"><a href="https://github.com/chenxiaokeng666-prog"><img src="https://avatars.githubusercontent.com/chenxiaokeng666-prog?s=64" width="64" alt=""/><br/><sub>chenxiaokeng666-prog</sub></a></td>
+</tr></table>
+<!-- ALL-CONTRIBUTORS-LIST:END -->
 
 If lookci saves you a broken screen, a ⭐ helps other mobile developers find it.
 

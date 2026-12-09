@@ -3,18 +3,20 @@
 import { constants } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { capture } from "./capture.ts";
 import { loadConfig, VARIANTS, type Config } from "./config.ts";
 import { captureText, createServer, diffText, perRun } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
+import { addAgentsSection } from "./agents-md.ts";
 import { annotatedScreen, formatReview, reviewRun, type Check, type Finding } from "./review.ts";
 import { auditRun, compareRun, openStore, runLabel, type Store } from "./store.ts";
 
 const USAGE = `Usage: lookci <command> [options]
 
-  init                               write an example lookci.yml
+  init [--agents-md]                 write an example lookci.yml; --agents-md adds the lookci loop to AGENTS.md
   capture [--screens a,b] [--affected <git-ref>] [--platform ios|android] [--device <name>] [--variant default|largeText|dark]
                                      run flows on each configured device in turn, store screens
   diff [--run <id>] [--json]         compare with baselines (exit 1 on any change); no --run covers every run of the latest capture
@@ -30,7 +32,7 @@ Exit codes: 0 = success/no changes or findings; 1 = changes or findings; 2 = err
 
 const str = { type: "string" } as const;
 const OPTIONS = {
-  init: {},
+  init: { "agents-md": { type: "boolean" as const } },
   capture: { screens: str, affected: str, platform: str, device: str, variant: str },
   diff: { run: str, json: { type: "boolean" as const } },
   review: { run: str, screens: str, check: str },
@@ -41,6 +43,10 @@ const OPTIONS = {
 
 const EXAMPLE = new URL("../examples/lookci.yml", import.meta.url);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const ask = async (q: string) => {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try { return /^y(es)?$/i.test((await rl.question(q)).trim()); } finally { rl.close(); }
+};
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
@@ -97,18 +103,26 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean };
+    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean; "agents-md"?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
 
   switch (cmd) {
-    case "init":
-      await copyFile(EXAMPLE, "lookci.yml", constants.COPYFILE_EXCL).catch((e: NodeJS.ErrnoException) => {
+    case "init": {
+      const agentsMd = values["agents-md"] === true;
+      // With --agents-md an existing lookci.yml is fine: the flag also serves repos set up before it existed.
+      const wrote = await copyFile(EXAMPLE, "lookci.yml", constants.COPYFILE_EXCL).then(() => true, (e: NodeJS.ErrnoException) => {
+        if (e.code === "EEXIST" && agentsMd) return false;
         throw e.code === "EEXIST" ? new Error("lookci.yml already exists") : e;
       });
-      console.log("Wrote lookci.yml. Edit app, flows and device, then run `lookci capture`.");
+      if (wrote) console.log("Wrote lookci.yml. Edit app, flows and device, then run `lookci capture`.");
+      // Never writes AGENTS.md unasked: the flag, or a yes at the prompt (terminals only).
+      if (agentsMd || (process.stdin.isTTY && (await ask("Add a short lookci section to AGENTS.md so your agent runs the review loop? [y/N] ")))) {
+        console.log(await addAgentsSection(process.cwd()));
+      } else console.log("Tip: `lookci init --agents-md` adds the lookci loop to AGENTS.md.");
       return 0;
+    }
     case "capture": {
       const screens = list(values.screens);
       if (values.platform !== undefined && values.platform !== "ios" && values.platform !== "android") throw new Error("--platform must be ios or android");
