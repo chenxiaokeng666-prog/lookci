@@ -61,6 +61,16 @@ test("change rects: frames in points become percentages of each image; masks and
   assert.deepEqual(s.cur!.masks, [[0, 0, 50, 10]]);
 });
 
+test("the ? sheet lists every key the page script handles", () => {
+  const html = reviewPage(run, []);
+  const sheet = /<dialog id="keys"[\s\S]*?<\/dialog>/.exec(html)?.[0];
+  assert.ok(sheet, "shortcut dialog");
+  const handled = [...html.matchAll(/k === "([^"]+)"/g)].map((m) => m[1]!);
+  assert.ok(handled.includes("?") && handled.includes("j"), "handler keys found");
+  const shown = (k: string) => ({ ArrowDown: "↓", ArrowUp: "↑", ArrowLeft: "←", ArrowRight: "→", "=": "+" })[k] ?? k;
+  for (const k of handled) assert.ok(sheet.includes(`<kbd>${shown(k)}</kbd>`), `sheet lists ${k}`);
+});
+
 test("labels from the app under test cannot break out of the embedded JSON or the markup", () => {
   const evil = '</script><script>alert(1)</script><!--';
   const html = reviewPage({ runId: run.runId, fingerprintId: "<b>" }, [{

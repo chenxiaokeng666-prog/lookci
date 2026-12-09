@@ -14,6 +14,11 @@ lookci review      # findings + local diff viewer (review.html)`;
 
 export const prereqs = ["macOS + Xcode simulator", "Node ≥ 22.18", "Maestro 2.x", "Java 17+"];
 
+// The review.html viewer shown under the CLI list (site/public/screens/review-viewer.png).
+export const viewer = {
+  alt: "lookci review: screen list grouped by status, baseline and current side by side with changed pixels in red and a change gutter between them, and the semantic change list on the right",
+  caption: "review.html: screens grouped by status, baseline and current side by side with a change gutter, and the semantic change list. Press ? for the keys.",
+};
 export const commands: { cmd: string; args: string; desc: string; tag?: string; human?: boolean }[] = [
   { cmd: "init", args: "", desc: "Write an example lookci.yml" },
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },

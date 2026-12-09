@@ -65,7 +65,7 @@ lookci capture && lookci diff   # exit 1 when anything changed
 lookci review          # local diff viewer: baseline | changes, swipe, change list
 ```
 
-<img src="docs/assets/review-viewer.png" alt="lookci review: screen list sorted by change, baseline and current side by side with changed pixels in red and a change gutter between them, and the semantic change list on the right" width="720">
+<img src="docs/assets/review-viewer.png" alt="lookci review: screen list grouped by status, baseline and current side by side with changed pixels in red and a change gutter between them, and the semantic change list on the right" width="720">
 
 `lookci review` writes one offline HTML file: changed screens first, changed pixels in red, `s` for a swipe slider, hover a change to frame it. Accepting stays a terminal command.
 
