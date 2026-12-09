@@ -27,5 +27,5 @@ All open items: [`good first issue`](https://github.com/ychetra/lookci/labels/go
 
 ## Not planned
 
-- **An `accept` tool for agents.** Baselines change only through the human `lookci accept` command (D3, D11).
+- **An `accept` tool for agents.** Only a human changes baselines: `lookci accept`, or Accept in `lookci review --serve` (D3, D11, D27).
 - **Building your app.** lookci takes a built `.app` / `.apk`; your build tool stays yours.
