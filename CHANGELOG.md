@@ -6,7 +6,7 @@ First public release. Pre-alpha: iOS simulator only.
 
 ### CLI
 
-- `init` writes an example `lookci.yml`.
+- `init` writes an example `lookci.yml`. `init --agents-md` adds a short lookci section to `CLAUDE.md` (unless it imports `@AGENTS.md`) or `AGENTS.md` so the repo's agent runs capture, diff and review and never accepts; it is marked, so a second run changes nothing. A plain `init` never writes it.
 - `capture` runs your Maestro flows on the iOS simulator and stores every `takeScreenshot` step as a screen. `--screens a,b` captures named screens; `--affected <git-ref>` captures screens mapped to files changed since a ref.
 - `diff` compares each screen with its accepted baseline by pixels and by accessibility tree, and names what changed (text, ids, shifted elements). Exits 1 on any change.
 - `review` writes a local HTML page with baseline, current and diff images.

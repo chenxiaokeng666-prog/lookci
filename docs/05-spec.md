@@ -181,6 +181,8 @@ Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__loo
 
 No `accept`/`approve` tool, ever.
 
+`lookci init --agents-md` (plan C1, docs/08) appends a short section, opened by the marker `<!-- lookci:agents-md -->`, to `CLAUDE.md` when it exists and does not import `@AGENTS.md` (Claude Code reads only `CLAUDE.md`), else to `AGENTS.md`. It tells the repo's agent to run capture → diff → review after UI changes, fix `error`/`warn` findings (≤ 3 loops), call `explain_intent` for intended changes and never run `accept`. A file that already has the marker is left unchanged. Plain `init` never writes it and never prompts (agents run it in pseudo-terminals), it only prints a tip; with the flag, an existing `lookci.yml` is not an error.
+
 ## 5. GitHub App + check runs (M2, D12)
 
 - **Permissions:** `checks: write`, `pull_requests: read`, `contents: read`, `metadata: read`. Optional `pull_requests: write` for one summary comment (off by default).
@@ -250,4 +252,5 @@ src/maestro-hierarchy.ts  Maestro JSON → A11yNode adapter       (pure)
 src/capture.ts     orchestration: simctl + maestro mcp          (needs Mac; verified in S1)
 src/mcp.ts         MCP server
 src/cli.ts         CLI
+src/agents-md.ts   `init --agents-md`: marked lookci section in CLAUDE.md or AGENTS.md (fs)
 ```
