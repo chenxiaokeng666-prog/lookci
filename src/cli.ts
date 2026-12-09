@@ -63,33 +63,39 @@ async function review(store: Store, config: Config | undefined, runId: string | 
       .then(() => annotated.add(screen), () => {});
   }
   const masks = new Set(config?.determinism.masks);
-  const image = async (src: string, png: Buffer, tree: A11yNode) => {
+  const image = (src: string, png: Buffer, tree: A11yNode) => {
     const width = pngWidth(png);
-    return { src, width, height: png.readUInt32BE(20), scale: pixelScale(tree, width), masks: maskRects(tree, masks, width) };
+    const height = png.readUInt32BE(20);
+    if (!width || !height) throw new Error(`${src}: empty PNG`);
+    return { src, width, height, scale: pixelScale(tree, width), masks: maskRects(tree, masks, width) };
   };
+  const tree = async (runId: string, screen: string) => JSON.parse((await store.readScreen(runId, screen, "a11y")).toString("utf8")) as A11yNode;
   await mkdir(join(dir, "masks"), { recursive: true });
   const screensData: ViewerScreen[] = [];
   for (const r of results) {
     const s: ViewerScreen = { result: r, annotated: annotated.has(r.screen) ? `annotated/${r.screen}.png` : undefined };
     if (Object.hasOwn(intent, r.screen)) s.intent = intent[r.screen];
+    // Like the annotated images above: an unreadable PNG or tree drops that side's image, never the page.
     if (r.status !== "new") {
-      const b = await store.readBaseline(run.fingerprintId, r.screen);
-      s.baseline = await image(`${base}/${r.screen}.png`, b.png, b.tree);
+      s.baseline = await store.readBaseline(run.fingerprintId, r.screen).then((b) => image(`${base}/${r.screen}.png`, b.png, b.tree)).catch(() => undefined);
     }
     if (r.status !== "missing") {
-      const png = await store.readScreen(run.runId, r.screen, "current");
-      const tree = JSON.parse((await store.readScreen(run.runId, r.screen, "a11y")).toString("utf8")) as A11yNode;
-      s.current = await image(`${r.screen}.png`, png, tree);
-      if (r.status === "changed" && r.pixelRatio && !r.sizeMismatch) {
+      s.current = await Promise.all([store.readScreen(run.runId, r.screen, "current"), tree(run.runId, r.screen)])
+        .then(([png, t]) => image(`${r.screen}.png`, png, t)).catch(() => undefined);
+      if (s.current && r.status === "changed" && r.pixelRatio && !r.sizeMismatch) {
         // A red-on-transparent copy of the diff, laid over the dimmed capture; diffs/ stays as the MCP returns it.
-        const { png: mask, bands } = changeMask(await store.readScreen(run.runId, r.screen, "diff"));
-        await writeFile(join(dir, "masks", `${r.screen}.png`), mask);
-        Object.assign(s.current, { mask: `masks/${r.screen}.png`, rows: bands });
+        const cur = s.current;
+        await store.readScreen(run.runId, r.screen, "diff")
+          .then(async (diff) => {
+            const { png: mask, bands } = changeMask(diff);
+            await writeFile(join(dir, "masks", `${r.screen}.png`), mask);
+            Object.assign(cur, { mask: `masks/${r.screen}.png`, rows: bands });
+          }).catch(() => {});
       }
     }
     screensData.push(s);
   }
-  const html = reviewPage(run, screensData);
+  const html = reviewPage(run, screensData, Boolean(screens?.length));
   const file = join(dir, "review.html");
   await writeFile(file, html);
   return file;

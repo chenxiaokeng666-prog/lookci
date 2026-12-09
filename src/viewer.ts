@@ -57,13 +57,15 @@ function toData(v: ViewerScreen) {
   };
 }
 
-export function reviewPage(run: { runId: string; fingerprintId: string }, screens: ViewerScreen[]): string {
+/** `narrowed`: the page shows a `--screens` slice, so the default accept line names those screens instead of the whole run. */
+export function reviewPage(run: { runId: string; fingerprintId: string }, screens: ViewerScreen[], narrowed = false): string {
   const sorted = [...screens].sort(
     (a, b) => ORDER[a.result.status] - ORDER[b.result.status] || (a.result.screen < b.result.screen ? -1 : a.result.screen > b.result.screen ? 1 : 0),
   );
   const data = sorted.map(toData);
+  const scope = narrowed ? sorted.map((s) => s.result.screen).sort() : [];
   // `<` escaped: a label containing `</script>` or `<!--` stays inside the data block.
-  const json = JSON.stringify({ runId: run.runId, screens: data }).replace(/</g, "\\u003c");
+  const json = JSON.stringify({ runId: run.runId, scope, screens: data }).replace(/</g, "\\u003c");
   const print = data.map((s) => {
     const fig = (src: string | null | undefined, cap: string) => (src ? `<figure><img src="${esc(src)}" alt="${cap}"><figcaption>${cap}</figcaption></figure>` : "");
     const pct = s.pct === null ? "" : ` · ${s.pct.toFixed(2)}%`;
@@ -81,7 +83,7 @@ export function reviewPage(run: { runId: string; fingerprintId: string }, screen
 <main>
 <nav aria-label="Screens"><ol id="screens"></ol>
 <div class="accept"><p>Accept from a terminal (humans only). Tick screens to narrow it.</p>
-<code id="accept">${esc(acceptCommand(run.runId, []))}</code><button id="copy" type="button">Copy</button></div></nav>
+<code id="accept">${esc(acceptCommand(run.runId, scope))}</code><button id="copy" type="button">Copy</button></div></nav>
 <section id="stage" aria-label="Images">
 <div class="toolbar"><h1 id="title"></h1><span id="meta" class="muted"></span><span class="grow"></span>
 <span role="group" aria-label="View"><button type="button" data-mode="side" aria-pressed="true">Side by side</button><button type="button" data-mode="swipe" aria-pressed="false">Swipe</button></span>
@@ -173,7 +175,7 @@ const picked = new Set();
 let idx = 0, zoom = 0, mode = "side"; // zoom 0 = fit
 
 const acceptLine = () => {
-  const keys = D.screens.filter((s) => picked.has(s.key)).map((s) => s.key);
+  const keys = picked.size ? D.screens.filter((s) => picked.has(s.key)).map((s) => s.key) : D.scope;
   return "lookci accept --run " + D.runId + (keys.length ? " --screen " + keys.join(",") : "");
 };
 const tick = (key, on) => { on ? picked.add(key) : picked.delete(key); $("#accept").textContent = acceptLine(); renderList(); };
@@ -228,8 +230,10 @@ function show() {
   const s = D.screens[idx];
   renderList();
   if (!s) { $("#title").textContent = "No screens in this run"; return; }
-  const swipe = mode === "swipe" && s.base && s.cur;
-  const diff = mode === "side" && s.cur && s.cur.mask;
+  // A missing or resized screen has nothing to swipe against: it stays side by side.
+  const swipe = mode === "swipe" && s.base && s.cur && !s.sizeMismatch;
+  $("#panes").classList.toggle("swipe", Boolean(swipe));
+  const diff = !swipe && s.cur && s.cur.mask;
   $("#title").textContent = s.key;
   $("#meta").textContent = [s.status, pctText(s.pct), s.sizeMismatch && s.base && s.cur ? "size " + s.base.w + "×" + s.base.h + " → " + s.cur.w + "×" + s.cur.h + ", no pixel diff" : "", s.stable ? "" : "⚠ never settled"].filter(Boolean).join(" · ");
   $("#pccap").textContent = swipe ? "Swipe: baseline ◀ ▶ current" : diff ? "Changes" : "Current";
@@ -239,7 +243,7 @@ function show() {
     ? [el("img", { src: s.base.src, alt: "", draggable: "false" }), cur, el("div", { class: "divider" })]
     : [cur, diff ? el("img", { src: s.cur.mask, alt: "Changed pixels", class: "mask", draggable: "false" }) : null].filter(Boolean);
   fill("pc", s.cur, "Not captured in this run: accepting removes its baseline", layers);
-  $("#swipe").hidden = mode !== "swipe";
+  $("#swipe").hidden = !swipe;
   $("#swipe").disabled = !swipe;
   if (swipe) swiped();
   $("#gutter").replaceChildren(...(s.cur ? s.cur.bands : []).map(([t, h]) => {
@@ -280,7 +284,6 @@ function swiped() {
 }
 function setMode(m) {
   mode = m;
-  $("#panes").classList.toggle("swipe", m === "swipe");
   for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
   show();
 }

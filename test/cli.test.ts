@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { A11yNode } from "../src/a11y.ts";
@@ -164,6 +164,20 @@ test("review shows no diff image when the screen size changed", async () => {
   assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8"), /masks\/home\.png/);
 });
 
+test("review: a damaged PNG costs that screen its images, not the whole page", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  for (const k of ["home", "broken"]) await store.writeScreen(r1, k, { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  await writeFile(join(dir, ".lookci", "runs", r1, "broken.png"), "xx");
+  const rv = run(dir, "review");
+  assert.equal(rv.code, 0, rv.out);
+  const page = await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8");
+  assert.match(page, /"key":"broken"[^}]*"cur":null/);
+  assert.match(page, /"src":"home\.png"/);
+});
+
 test("unknown command prints usage and exits 2", () => {
   const r = run(tmpdir(), "nope");
   assert.equal(r.code, 2);
@@ -196,7 +210,10 @@ test("review --screens --check prints the sliced findings and rejects unknown ch
   assert.equal(rv.code, 0, rv.out);
   assert.match(rv.out, /^1 check, 1 finding\nabout  warn   a11y   0,0 10×10 pt  button "Save" target 10×10 pt, under 44\n/);
   assert.doesNotMatch(rv.out, /home/);
-  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8"), /<h2>home/);
+  const page = await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8");
+  assert.doesNotMatch(page, /<h2>home/);
+  // The copied accept line covers only the screens the page shows, never the whole run.
+  assert.match(page, new RegExp(`<code id="accept">lookci accept --run ${r1} --screen about</code>`));
   const bad = run(dir, "review", "--check", "vibes");
   assert.equal(bad.code, 2);
   assert.match(bad.out, /Unknown check "vibes"/);

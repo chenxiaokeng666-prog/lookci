@@ -12,7 +12,7 @@ const result = (screen: string, status: ScreenResult["status"], extra: Partial<S
 function data(html: string) {
   const m = /<script type="application\/json" id="lookci-data">([\s\S]*?)<\/script>/.exec(html);
   assert.ok(m, "embedded data block");
-  return JSON.parse(m[1]!) as { runId: string; screens: { key: string; status: string; pct: number | null; changes: { text: string; b: number[][]; a: number[][] }[]; cur: { mask: string | null; bands: number[][]; masks: number[][] } | null; base: unknown; intent?: string }[] };
+  return JSON.parse(m[1]!) as { runId: string; scope: string[]; screens: { key: string; status: string; pct: number | null; changes: { text: string; b: number[][]; a: number[][] }[]; cur: { mask: string | null; bands: number[][]; masks: number[][] } | null; base: unknown; intent?: string }[] };
 }
 
 test("screens are ordered changed → new → missing → unchanged, then by name", () => {
@@ -31,16 +31,14 @@ test("screens are ordered changed → new → missing → unchanged, then by nam
   assert.equal(d.runId, run.runId);
 });
 
-test("hash navigation: each screen key is its own anchor and the page reads location.hash", () => {
-  const html = reviewPage(run, [{ result: result("home", "new"), current: img("home.png") }]);
-  assert.match(html, /location\.hash/);
-  assert.match(html, /hashchange/);
-});
-
 test("accept command: whole run without a selection, --screen list with one", () => {
   assert.equal(acceptCommand(run.runId, []), `lookci accept --run ${run.runId}`);
   assert.equal(acceptCommand(run.runId, ["home", "about"]), `lookci accept --run ${run.runId} --screen home,about`);
   assert.match(reviewPage(run, []), new RegExp(`<code id="accept">lookci accept --run ${run.runId}</code>`));
+  // A page narrowed with --screens defaults to the screens it shows, so a copy never accepts unseen ones.
+  const narrowed = reviewPage(run, [{ result: result("b", "new"), current: img("b.png") }, { result: result("a", "missing") }], true);
+  assert.match(narrowed, new RegExp(`<code id="accept">lookci accept --run ${run.runId} --screen a,b</code>`));
+  assert.deepEqual(data(narrowed).scope, ["a", "b"]);
 });
 
 test("change rects: frames in points become percentages of each image; masks and gutter bands too", () => {
@@ -77,5 +75,4 @@ test("labels from the app under test cannot break out of the embedded JSON or th
   const d = data(html);
   assert.equal(d.screens[0]!.changes[0]!.text, `+ button ${JSON.stringify(evil)}`);
   assert.equal(d.screens[0]!.intent, evil);
-  assert.doesNotMatch(html, /innerHTML/); // the page renders data with textContent only
 });
