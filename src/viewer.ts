@@ -136,7 +136,7 @@ const CSS = `:root{color-scheme:light dark;--bg:#fcfcfb;--surface:#fff;--surface
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 html{font-feature-settings:"cv11","ss01";-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 body{font:13px/1.5 var(--sans);background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
-::selection{background:var(--fg);color:var(--bg)}
+::selection{background:var(--fg);color:var(--bg)}.term ::selection{background:var(--code-fg);color:var(--code-bg)}
 .muted{color:var(--fg-subtle)}.mono{font-family:var(--mono)}.grow{flex:1}
 a{color:var(--fg);text-underline-offset:3px;text-decoration-color:var(--border-strong)}a:hover{text-decoration-color:currentColor}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:6px}
