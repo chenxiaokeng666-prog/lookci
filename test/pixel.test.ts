@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
-import { diffPixels } from "../src/pixel.ts";
+import { changeMask, diffPixels } from "../src/pixel.ts";
 import { png } from "./helpers.ts";
 
 const W: [number, number, number] = [255, 255, 255];
@@ -38,4 +38,14 @@ test("changed regions are computed only when asked", () => {
   const b = png(10, 10, W, [{ x: 0, y: 0, w: 2, h: 2, rgb: K }]);
   assert.equal(diffPixels(a, b).regions, undefined);
   assert.deepEqual(diffPixels(a, b, { regions: true }).regions, [{ x: 0, y: 0, width: 2, height: 2 }]);
+});
+
+test("changeMask keeps only changed pixels (red on transparent) and merges changed rows into bands", () => {
+  const diff = diffPixels(png(10, 40, W), png(10, 40, W, [{ x: 0, y: 2, w: 1, h: 2, rgb: K }, { x: 5, y: 8, w: 1, h: 1, rgb: K }, { x: 0, y: 30, w: 1, h: 1, rgb: K }])).diffPng!;
+  const { png: out, bands } = changeMask(diff);
+  const m = PNG.sync.read(out);
+  assert.deepEqual([...m.data.subarray(0, 4)], [0, 0, 0, 0]); // unchanged pixel: transparent
+  const i = (2 * 10 + 0) * 4;
+  assert.deepEqual([...m.data.subarray(i, i + 4)], [255, 0, 0, 255]);
+  assert.deepEqual(bands, [[2, 9], [30, 31]]); // rows 2–3 and 8 are closer than 8 px apart: one band
 });

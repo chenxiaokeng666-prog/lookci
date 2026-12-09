@@ -14,12 +14,12 @@
 
 | Path | Holds |
 |---|---|
-| `.lookci/runs/<runId>/` | `run.json` (fingerprint, screens, createdAt, `partial`, `complete`), `<screen>.png`, `<screen>.a11y.json`, `diffs/<screen>.png`, `intent.json`. The default run is the newest run, and it must have finished: when it has `complete: false` (capture crashed or still running) or an unreadable `run.json`, commands without a run id fail instead of falling back to an older run. |
+| `.lookci/runs/<runId>/` | `run.json` (fingerprint, screens, createdAt, `partial`, `complete`), `<screen>.png`, `<screen>.a11y.json`, `diffs/<screen>.png`, `masks/<screen>.png` (red change mask for the review page, §3.7), `intent.json`, `review.html`, `decision.json` (the human's Accept/Decline from `review --serve`, §3.7). The default run is the newest run, and it must have finished: when it has `complete: false` (capture crashed or still running) or an unreadable `run.json`, commands without a run id fail instead of falling back to an older run. |
 | `.lookci/baselines/<fingerprintId>/` | accepted `<screen>.png` + `.a11y.json` |
 
 - **Batches (D25):** a capture over several devices or variants makes one run per combination. Each `run.json` carries `batch` (a run-id-shaped timestamp taken before the first run, so it sorts before its members) and `batchSize` (planned runs). The "latest capture" is the newest run, plus every run with its `batch`; it is usable only when all `batchSize` runs exist and finished, so a failed device never lets a gate pass on the rest. A capture of one combination has no `batch`.
 - Baseline = whatever is in `baselines/<current fingerprintId>/`. Accepting a full run also removes baselines of screens the flows no longer define.
-- Only `lookci accept` (a human CLI command) writes baselines. No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept`; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
+- Only a human writes baselines: `lookci accept`, or Accept in `lookci review --serve` (D27). No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept` or post to the served page; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
 - `.lookci/runs/` is gitignored; `.lookci/baselines/` is gitignored in M1 too (M2 moves baselines to the portal; teams who want them in git can un-ignore).
 
 ### 1.3 Portal mode (M2)
@@ -165,6 +165,19 @@ Fields beyond the capture settings (`examples/lookci.yml` lists all of them):
 | `mode` | `yolo` | D20. `yolo`: the agent implements every fix and re-reviews (≤ 3 loops). `review`: one screen at a time, the human picks. Read by the swarm skill; lookci itself never fixes or accepts. |
 | `style.allow` | `[]` | Names a project owns as brand choices. An entry equal to a check name (e.g. `emoji-icon`) drops that check's findings from `review` (CLI and MCP). Other names (e.g. `gradient`) are for the swarm's taste verdicts and are not validated here. |
 
+### 3.7 Review page (D26)
+
+`lookci review` writes `runs/<runId>/review.html`: one self-contained file (inline CSS/JS, screen data as escaped JSON, images as relative paths), offline, light and dark (system default, toggle remembered per browser). The generator `reviewPage(run, screens)` in `src/viewer.ts` is pure; `cli.ts` gathers the images, frames and masks.
+
+- **List:** screens sorted changed → new → missing → unchanged (then by name), each with status and changed %. `j`/`k` or `↑`/`↓` move; the URL hash holds the current screen.
+- **Main view:** Baseline | Changes. Changes = current capture dimmed, changed pixels in red from `masks/<screen>.png` (written by `changeMask`, only for same-size changed screens). `s` toggles a swipe slider (`←`/`→` move it). Between the panes a gutter of red bands, one per changed row range; a click scrolls both panes there.
+- **Zoom:** panes share zoom and scroll. Fit (`0`), 1:1 (`1`), `+`/`-`, ctrl-wheel, drag to pan, fullscreen (`f`).
+- **Changes panel:** the §3.3 semantic lines; hover, focus or click one to frame its element on both panes (pt × pixel scale). `determinism.masks` show hatched on both panes.
+- **Swipe:** in swipe mode, drag the line or tap anywhere on the image to move it (mouse, pen or touch).
+- **Served (`--serve`, D27):** the CLI serves the page on `127.0.0.1:<random port>` and waits. Per screen, Accept (`a`) or Decline (`d`, with a note); Send posts `{accept, decline:[{screen, note}]}` to `/decide` with the page's token. The server checks Host, Origin, token, size (64 KB) and screens, applies accepts like `lookci accept --screen`, writes `decision.json` `{decidedAt, accepted, removed, declined}`, prints one line per screen (`accepted: s`, `removed baseline: s`, `declined: s — note`) and exits 1 on any decline, else 0. Only image paths on the page are served. One run per call (`--run` on a matrix capture). The checks guard against other web pages, not local processes: like `lookci accept`, a decision posted here is trusted to be the human's (D3).
+- **Offline accept stays CLI (D11):** per-screen checkboxes (`x`) build `lookci accept --run <id> [--screen a,b]`, copied with `c`. The page never writes files.
+- All screen text reaches the DOM as text nodes or attributes, never HTML.
+
 ## 4. MCP tools (D11)
 
 Server: `lookci mcp` (stdio). Names are short; clients namespace them (`mcp__lookci__diff`).
@@ -240,6 +253,7 @@ No `accept`/`approve` tool, ever.
 src/a11y.ts        normalized tree, diffA11y, auditA11y        (pure)
 src/pixel.ts       PNG diff with masks                          (pure)
 src/report.ts      §3.3 text                                    (pure)
+src/viewer.ts      review.html generator (§3.7)                 (pure)
 src/config.ts      lookci.yml parse + validation                (trust boundary)
 src/fingerprint.ts fingerprint + id                             (pure)
 src/flow.ts        split Maestro flow at takeScreenshot         (pure)

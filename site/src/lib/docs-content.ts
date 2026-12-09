@@ -10,15 +10,20 @@ lookci capture     # every takeScreenshot: <name> is a screen
 lookci accept      # you set the first baseline
 # … change UI …
 lookci capture && lookci diff
-lookci review      # findings + local HTML: baseline / current / diff`;
+lookci review      # findings + local diff viewer (review.html)`;
 
 export const prereqs = ["macOS + Xcode simulator", "Node ≥ 22.18", "Maestro 2.x", "Java 17+"];
 
+// The review.html viewer shown under the CLI list (site/public/screens/review-viewer.png).
+export const viewer = {
+  alt: "lookci review: screen list grouped by status, baseline and current side by side with changed pixels in red and a change gutter between them, and the semantic change list on the right",
+  caption: "review.html: screens grouped by status, baseline and current side by side with a change gutter, and the semantic change list. Press ? for the keys.",
+};
 export const commands: { cmd: string; args: string; desc: string; tag?: string; human?: boolean }[] = [
   { cmd: "init", args: "[--agents-md]", desc: "Write an example lookci.yml; --agents-md adds the lookci loop to AGENTS.md or CLAUDE.md" },
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
   { cmd: "diff", args: "[--run <id>] [--json]", desc: "Compare with baselines", tag: "exit 1 on change" },
-  { cmd: "review", args: "[--run <id>] [--screens a,b] [--check <names>]", desc: "Run the 11 checks, write review.html with numbered findings" },
+  { cmd: "review", args: "[--run <id>] [--screens a,b] [--check <names>] [--serve]", desc: "Run the 11 checks, write review.html: a local diff viewer with the change list. --serve opens it on localhost so you accept or decline each screen there" },
   { cmd: "audit", args: "[--run <id>] [--json]", desc: "Labels, 44×44 pt targets, truncated text", tag: "exit 1 on finding" },
   { cmd: "accept", args: "[--run <id>] [--screen a,b]", desc: "Promote a run to baseline", human: true },
   { cmd: "mcp", args: "", desc: "MCP server on stdio for agents" },

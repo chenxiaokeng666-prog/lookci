@@ -88,7 +88,8 @@ test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review wr
   assert.equal(rv.code, 0, rv.out);
   const html = await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8");
   assert.match(html, /Renamed &lt;Save&gt;/);
-  assert.match(html, /diffs\/home\.png/);
+  assert.match(html, /masks\/home\.png/);
+  await readFile(join(dir, ".lookci", "runs", r2, "masks", "home.png")); // the red change overlay exists
   assert.match(html, /annotated\/home\.png/);
   assert.match(html, /@media print\{.*section\{break-after:page/);
   const drawn = await readFile(join(dir, ".lookci", "runs", r2, "annotated", "home.png"));
@@ -197,7 +198,21 @@ test("review shows no diff image when the screen size changed", async () => {
   await store.writeScreen(r2, "home", { png: png(12, 12, [255, 255, 255]), tree: tree("Save"), stable: true });
   await store.finishRun(r2);
   assert.equal(run(dir, "review").code, 0);
-  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8"), /diffs\/home\.png/);
+  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r2, "review.html"), "utf8"), /masks\/home\.png/);
+});
+
+test("review: a damaged PNG costs that screen its images, not the whole page", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  for (const k of ["home", "broken"]) await store.writeScreen(r1, k, { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  await writeFile(join(dir, ".lookci", "runs", r1, "broken.png"), "xx");
+  const rv = run(dir, "review");
+  assert.equal(rv.code, 0, rv.out);
+  const page = await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8");
+  assert.match(page, /"key":"broken"[^}]*"cur":null/);
+  assert.match(page, /"src":"home\.png"/);
 });
 
 test("unknown command prints usage and exits 2", () => {
@@ -232,7 +247,10 @@ test("review --screens --check prints the sliced findings and rejects unknown ch
   assert.equal(rv.code, 0, rv.out);
   assert.match(rv.out, /^1 check, 1 finding\nabout  warn   a11y   0,0 10×10 pt  button "Save" target 10×10 pt, under 44\n/);
   assert.doesNotMatch(rv.out, /home/);
-  assert.doesNotMatch(await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8"), /<h2>home/);
+  const page = await readFile(join(dir, ".lookci", "runs", r1, "review.html"), "utf8");
+  assert.doesNotMatch(page, /<h2>home/);
+  // The copied accept line covers only the screens the page shows, never the whole run.
+  assert.match(page, new RegExp(`<code id="accept">lookci accept --run ${r1} --screen about</code>`));
   const bad = run(dir, "review", "--check", "vibes");
   assert.equal(bad.code, 2);
   assert.match(bad.out, /Unknown check "vibes"/);
@@ -290,3 +308,57 @@ test("accept across a batch is all or nothing: a --screen key missing from any r
   assert.deepEqual(await store.baselineKeys(plain), ["home@dark"]);
   assert.deepEqual(await store.baselineKeys(dark), ["home"]);
 });
+
+test("review --serve waits for the human's decision, applies accepts and exits 1 on a decline (D27)", async () => {
+  const { spawn } = await import("node:child_process");
+  const http = await import("node:http");
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const store = openStore(join(dir, ".lookci"));
+  const r1 = await store.createRun({ fingerprint: fp, partial: false });
+  for (const s of ["home", "about"]) await store.writeScreen(r1, s, { png: png(10, 10, [255, 255, 255]), tree: tree("Save"), stable: true });
+  await store.finishRun(r1);
+  assert.equal(run(dir, "accept").code, 0);
+  const r2 = await store.createRun({ fingerprint: fp, partial: false });
+  for (const s of ["home", "about"]) await store.writeScreen(r2, s, { png: png(10, 10, [0, 0, 0]), tree: tree("Submit"), stable: true });
+  await store.finishRun(r2);
+
+  const child = spawn(process.execPath, [cli, "review", "--serve"], { cwd: dir });
+  let out = "";
+  child.stdout.setEncoding("utf8").on("data", (c: string) => (out += c));
+  child.stderr.setEncoding("utf8").on("data", (c: string) => (out += c));
+  const exited = new Promise<number | null>((r) => child.on("exit", r));
+  const url = await new Promise<string>((resolve, reject) => {
+    const t = setInterval(() => {
+      const m = /Review waiting at (http:\/\/127\.0\.0\.1:\d+\/)/.exec(out);
+      if (m) { clearInterval(t); resolve(m[1]!); }
+    }, 20);
+    child.on("exit", () => { clearInterval(t); reject(new Error(out)); });
+  });
+  const call = (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = http.request(new URL(path, url), { method, headers }, (res) => {
+        let b = "";
+        res.setEncoding("utf8").on("data", (c: string) => (b += c)).on("end", () => resolve({ status: res.statusCode!, body: b }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
+  const page = await call("GET", "/");
+  assert.equal(page.status, 200);
+  const token = (JSON.parse(/<script type="application\/json" id="lookci-data">(.*?)<\/script>/s.exec(page.body)![1]!) as { token: string }).token;
+  assert.equal((await call("GET", "/home.png")).status, 200);
+  const origin = url.slice(0, -1);
+  const decided = await call("POST", "/decide", { origin, "x-lookci-token": token, "content-type": "application/json" },
+    JSON.stringify({ accept: ["home"], decline: [{ screen: "about", note: "Button should stay \"Save\"" }] }));
+  assert.equal(decided.status, 200, decided.body);
+  assert.equal(await exited, 1, out);
+  assert.match(out, /accepted: home/);
+  assert.match(out, /declined: about — Button should stay "Save"/);
+  const baseDir = join(dir, ".lookci", "baselines", fingerprintId(fp));
+  assert.deepEqual(await readFile(join(baseDir, "home.png")), await readFile(join(dir, ".lookci", "runs", r2, "home.png")));
+  assert.notDeepEqual(await readFile(join(baseDir, "about.png")), await readFile(join(dir, ".lookci", "runs", r2, "about.png")));
+  const saved = JSON.parse(await readFile(join(dir, ".lookci", "runs", r2, "decision.json"), "utf8")) as { accepted: string[]; declined: { screen: string; note: string }[] };
+  assert.deepEqual(saved.accepted, ["home"]);
+  assert.deepEqual(saved.declined, [{ screen: "about", note: 'Button should stay "Save"' }]);
+});
+

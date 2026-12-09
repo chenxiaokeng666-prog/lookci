@@ -2,7 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DocsShell from "../../components/docs/DocsShell.astro";
 import CodeBlock from "../../components/docs/CodeBlock.astro";
-import { bars, benchEnv, benchNote, checks, commands, concerns, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, statusLabel, yml, ymlCopy } from "../../lib/docs-content";
+import { viewer, bars, benchEnv, benchNote, checks, commands, concerns, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, statusLabel, yml, ymlCopy } from "../../lib/docs-content";
 import { withBase } from "../../lib/url";
 
 const sections = [
@@ -90,6 +90,10 @@ const nl = "\n";
           </li>
         ))}
       </ul>
+      <figure class="mt-6 m-0">
+        <img class="shot" src={withBase("/screens/review-viewer.png")} width="1200" height="750" alt={viewer.alt} loading="lazy" decoding="async" />
+        <figcaption class="mt-2 text-[13.5px]" style="color: var(--fg-muted);">{viewer.caption}</figcaption>
+      </figure>
     </section>
 
     <section id="config" class="doc-section">

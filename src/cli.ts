@@ -11,7 +11,11 @@ import { captureText, createServer, diffText, perRun } from "./mcp.ts";
 import { formatAudit } from "./report.ts";
 import { addAgentsSection } from "./agents-md.ts";
 import { annotatedScreen, formatReview, reviewRun, type Check, type Finding } from "./review.ts";
-import { auditRun, compareRun, openStore, runLabel, type Store } from "./store.ts";
+import type { A11yNode } from "./a11y.ts";
+import { changeMask } from "./pixel.ts";
+import { auditRun, compareRun, maskRects, openStore, pixelScale, pngWidth, runLabel, type Store } from "./store.ts";
+import { serveReview } from "./serve.ts";
+import { reviewPage, type ViewerScreen } from "./viewer.ts";
 
 const USAGE = `Usage: lookci <command> [options]
 
@@ -22,6 +26,8 @@ const USAGE = `Usage: lookci <command> [options]
   review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,
                                 emoji-icon,placeholder-copy,vague-error]
                                      print findings, write a local HTML review page
+          [--serve]                  serve the page on 127.0.0.1 and wait for a human to accept or
+                                     decline each screen there; prints the decision (exit 1 on any decline)
   audit [--run <id>] [--json]        accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
   mcp                                MCP server on stdio, for coding agents
@@ -34,24 +40,24 @@ const OPTIONS = {
   init: { "agents-md": { type: "boolean" as const } },
   capture: { screens: str, affected: str, platform: str, device: str, variant: str },
   diff: { run: str, json: { type: "boolean" as const } },
-  review: { run: str, screens: str, check: str },
+  review: { run: str, screens: str, check: str, serve: { type: "boolean" as const } },
   audit: { run: str, json: { type: "boolean" as const } },
   accept: { run: str, screen: str },
   mcp: {},
 };
 
 const EXAMPLE = new URL("../examples/lookci.yml", import.meta.url);
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
-async function review(store: Store, config: Config | undefined, runId: string | undefined, screens: string[] | undefined, findings: Finding[]): Promise<string> {
+type Reviewed = { file: string; dir: string; run: Awaited<ReturnType<typeof compareRun>>["run"]; screensData: ViewerScreen[]; narrowed: boolean };
+
+async function review(store: Store, config: Config | undefined, runId: string | undefined, screens: string[] | undefined, findings: Finding[]): Promise<Reviewed> {
   const { run, results: all } = await compareRun(store, { runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
   const results = screens?.length ? all.filter((r) => screens.includes(r.screen)) : all;
   const intent = await store.readIntent(run.runId);
   const dir = join(store.root, "runs", run.runId);
   const base = relative(dir, join(store.root, "baselines", run.fingerprintId));
-  const img = (src: string, alt: string) => `<figure><img src="${esc(src)}" alt="${alt}"><figcaption>${alt}</figcaption></figure>`;
   await mkdir(join(dir, "annotated"), { recursive: true });
   const annotated = new Set<string>();
   for (const { screen, status } of results) {
@@ -62,32 +68,66 @@ async function review(store: Store, config: Config | undefined, runId: string | 
       .then((png) => writeFile(join(dir, "annotated", `${screen}.png`), png))
       .then(() => annotated.add(screen), () => {});
   }
-  const sections = results.map((r) => {
-    const imgs = [
-      annotated.has(r.screen) && img(`annotated/${r.screen}.png`, "annotated"),
-      r.status !== "new" && img(`${base}/${r.screen}.png`, "baseline"),
-      r.status !== "missing" && img(`${r.screen}.png`, "current"),
-      r.status === "changed" && r.pixelRatio && !r.sizeMismatch && img(`diffs/${r.screen}.png`, "diff"),
-    ].filter(Boolean);
-    const changes = r.changes.map((c) => {
-      const el = c.kind === "added" ? c.after : c.before;
-      return `<li>${c.kind} ${esc(el.role)} ${esc(el.label ?? "")}</li>`;
-    });
-    const pct = r.pixelRatio ? ` · ${(r.pixelRatio * 100).toFixed(2)}%` : "";
-    const note = Object.hasOwn(intent, r.screen) ? intent[r.screen] : undefined;
-    return `<section class="${r.status}"><h2>${esc(r.screen)} <small>${r.status}${pct}</small></h2>
-${note ? `<p class="intent">Intent: ${esc(note)}</p>` : ""}${changes.length ? `<ul>${changes.join("")}</ul>` : ""}<div class="imgs">${imgs.join("")}</div></section>`;
-  });
-  const html = `<!doctype html><meta charset="utf-8"><title>lookci ${esc(run.runId)}</title>
-<style>body{font:14px system-ui;margin:24px;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}
-section{border-top:1px solid #8884;padding:12px 0}.unchanged{opacity:.6}.imgs{display:flex;gap:12px;flex-wrap:wrap}
-img{max-width:260px;border:1px solid #8886}figure{margin:0}.intent{font-style:italic}small{font-weight:400;color:#888}
-@media print{body{margin:0;background:#fff;color:#000}section{break-after:page;break-inside:avoid;border:0}.unchanged{opacity:1}img{max-width:30vw}}</style>
-<h1>Run ${esc(run.runId)}</h1><p>Fingerprint ${esc(run.fingerprintId)}. Accept with <code>lookci accept --run ${esc(run.runId)}</code>.</p>
-${sections.join("\n")}`;
+  const masks = new Set(config?.determinism.masks);
+  const image = (src: string, png: Buffer, tree: A11yNode) => {
+    const width = pngWidth(png);
+    const height = png.readUInt32BE(20);
+    if (!width || !height) throw new Error(`${src}: empty PNG`);
+    return { src, width, height, scale: pixelScale(tree, width), masks: maskRects(tree, masks, width) };
+  };
+  const tree = async (runId: string, screen: string) => JSON.parse((await store.readScreen(runId, screen, "a11y")).toString("utf8")) as A11yNode;
+  await mkdir(join(dir, "masks"), { recursive: true });
+  const screensData: ViewerScreen[] = [];
+  for (const r of results) {
+    const s: ViewerScreen = { result: r, annotated: annotated.has(r.screen) ? `annotated/${r.screen}.png` : undefined };
+    if (Object.hasOwn(intent, r.screen)) s.intent = intent[r.screen];
+    // Like the annotated images above: an unreadable PNG or tree drops that side's image, never the page.
+    if (r.status !== "new") {
+      s.baseline = await store.readBaseline(run.fingerprintId, r.screen).then((b) => image(`${base}/${r.screen}.png`, b.png, b.tree)).catch(() => undefined);
+    }
+    if (r.status !== "missing") {
+      s.current = await Promise.all([store.readScreen(run.runId, r.screen, "current"), tree(run.runId, r.screen)])
+        .then(([png, t]) => image(`${r.screen}.png`, png, t)).catch(() => undefined);
+      if (s.current && r.status === "changed" && r.pixelRatio && !r.sizeMismatch) {
+        // A red-on-transparent copy of the diff, laid over the dimmed capture; diffs/ stays as the MCP returns it.
+        const cur = s.current;
+        await store.readScreen(run.runId, r.screen, "diff")
+          .then(async (diff) => {
+            const { png: mask, bands } = changeMask(diff);
+            await writeFile(join(dir, "masks", `${r.screen}.png`), mask);
+            Object.assign(cur, { mask: `masks/${r.screen}.png`, rows: bands });
+          }).catch(() => {});
+      }
+    }
+    screensData.push(s);
+  }
+  const narrowed = Boolean(screens?.length);
   const file = join(dir, "review.html");
-  await writeFile(file, html);
-  return file;
+  await writeFile(file, reviewPage(run, screensData, narrowed));
+  return { file, dir, run, screensData, narrowed };
+}
+
+// D27: the human decides in the served page; accepts go through the same planAccept/applyAccept as `lookci accept`.
+async function serve(store: Store, r: Reviewed): Promise<number> {
+  const srcs = r.screensData.flatMap((s) => [s.baseline?.src, s.current?.src, s.current?.mask, s.annotated]).filter((x): x is string => Boolean(x));
+  const served = await serveReview({
+    dir: r.dir,
+    srcs,
+    screens: r.screensData.map((s) => s.result.screen),
+    page: (token) => reviewPage(r.run, r.screensData, r.narrowed, { token }),
+    decide: async (d) => {
+      const plan = d.accept.length ? await store.planAccept(r.run.runId, d.accept) : { accepted: [], removed: [] };
+      if ("meta" in plan) await store.applyAccept(plan);
+      await writeFile(join(r.dir, "decision.json"), JSON.stringify({ decidedAt: new Date().toISOString(), accepted: plan.accepted, removed: plan.removed, declined: d.decline }, null, 2));
+      const lines = [...plan.accepted.map((s) => `accepted: ${s}`), ...plan.removed.map((s) => `removed baseline: ${s}`)];
+      lines.push(...d.decline.map(({ screen, note }) => `declined: ${screen} — ${note || "(no note)"}`));
+      return lines;
+    },
+  });
+  console.log(`Review waiting at ${served.url}: accept or decline there; this command exits with the decision.`);
+  const { decision, lines } = await served.done;
+  for (const line of lines) console.log(line);
+  return decision.decline.length ? 1 : 0;
 }
 
 async function main(argv: string[]): Promise<number | "serving"> {
@@ -98,7 +138,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean; "agents-md"?: boolean };
+    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean; serve?: boolean; "agents-md"?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
@@ -152,14 +192,16 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const config = await optionalConfig();
       const screens = list(values.screens);
       const checks = list(values.check);
-      const files: string[] = [];
+      const pages: Reviewed[] = [];
+      // shortcut: --serve takes one run, so a matrix capture needs --run; serve every run on one page when people ask.
+      if (values.serve && (await store.targetRuns(values.run)).length > 1) throw new Error("--serve reviews one run: pass --run <id>");
       console.log(await perRun(store, values.run, async (run) => {
         const r = await reviewRun(store, { runId: run.runId, masks: config?.determinism.masks, allow: config?.style.allow, screens, checks: checks as Check[] | undefined });
-        files.push(await review(store, config, r.runId, screens, r.findings));
+        pages.push(await review(store, config, r.runId, screens, r.findings));
         return formatReview(r.findings, r.skipped, r.partial, r);
       }));
-      for (const file of files) console.log(`Wrote ${file}`);
-      return 0;
+      for (const { file } of pages) console.log(`Wrote ${file}`);
+      return values.serve ? serve(store, pages[0]!) : 0;
     }
     case "audit": {
       const audits = [];

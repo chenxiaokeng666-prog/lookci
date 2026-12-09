@@ -1,5 +1,5 @@
 // Markdown renderings of the docs and guides, built from the same data as the pages.
-import { bars, benchEnv, benchNote, checks, commands, concerns, designChoices, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, screenKinds, skillSummary, tools, ymlCopy } from "./docs-content";
+import { viewer, bars, benchEnv, benchNote, checks, commands, concerns, designChoices, determinismChips, licenses, modeNote, modes, prereqs, quickstart, rules, screenKinds, skillSummary, tools, ymlCopy } from "./docs-content";
 import { guides, type Guide } from "./guides";
 import { CANONICAL, INSTALL, REPO, SETUP_PROMPT, agentCommands } from "./setup";
 
@@ -22,6 +22,8 @@ ${fence(quickstart, "sh")}
 ${commands.map((c) => `- \`lookci ${c.cmd}${c.args ? ` ${c.args}` : ""}\`: ${c.desc}${c.tag ? ` (${c.tag})` : ""}${c.human ? " (humans only)" : ""}`).join("\n")}
 
 Flags are per command; a stray flag fails. Exit codes: 0 success, 1 changes or findings, 2 error.
+
+${viewer.caption}
 
 ## lookci.yml
 
@@ -68,7 +70,7 @@ export const mcpMd = () => `# lookci MCP
 
 > ${CANONICAL}
 
-Your agent checks its own UI. Only you accept it. Two lanes: the agent lane (agent, \`lookci mcp\`, simulator) produces a run; the human lane (you read the run, run \`lookci accept\`) is the only way baselines change. No MCP tool approves.
+Your agent checks its own UI. Only you accept it. Two lanes: the agent lane (agent, \`lookci mcp\`, simulator) produces a run; the human lane (you read the run, then run \`lookci accept\` or click Accept in \`lookci review --serve\`) is the only way baselines change. No MCP tool approves.
 
 ## Setup
 

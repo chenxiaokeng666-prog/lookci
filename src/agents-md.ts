@@ -12,7 +12,7 @@ After changing anything a user can see (UI code, styles, copy, layout, assets), 
 1. \`capture\` (with \`affectedSince\` set to the base branch when lookci.yml has an \`affected\` map), then \`diff\` and \`review\`.
 2. Fix every \`error\` and \`warn\` finding, capture and review again (at most 3 loops). List \`suggest\` findings as questions.
 3. For a change made on purpose, call \`explain_intent\` with one sentence a reviewer can check against the image.
-4. Never run \`lookci accept\`: only a human accepts baselines.
+4. Never run \`lookci accept\`, and never click or post to a \`lookci review --serve\` page: only a human accepts baselines. You may start \`review --serve\` and act on its \`declined:\` lines.
 
 Setup and tools: https://ychetra.github.io/lookci/docs/mcp/
 `;
