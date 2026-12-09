@@ -41,7 +41,7 @@ export const guides: Guide[] = [
       },
       {
         h: "Why the agent cannot approve itself",
-        p: "lookci exposes no approve tool. Only the CLI command lookci accept writes baselines, and the skill tells agents never to run it. An agent that could approve its own baselines would accept its own bugs.",
+        p: "lookci exposes no approve tool. Only a human writes baselines, with the CLI command lookci accept or the Accept button in lookci review --serve, and the skill tells agents never to do either. An agent that could approve its own baselines would accept its own bugs.",
       },
       {
         h: "What it does not do",

@@ -19,7 +19,7 @@
 
 - **Batches (D25):** a capture over several devices or variants makes one run per combination. Each `run.json` carries `batch` (a run-id-shaped timestamp taken before the first run, so it sorts before its members) and `batchSize` (planned runs). The "latest capture" is the newest run, plus every run with its `batch`; it is usable only when all `batchSize` runs exist and finished, so a failed device never lets a gate pass on the rest. A capture of one combination has no `batch`.
 - Baseline = whatever is in `baselines/<current fingerprintId>/`. Accepting a full run also removes baselines of screens the flows no longer define.
-- Only `lookci accept` (a human CLI command) writes baselines. No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept`; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
+- Only a human writes baselines: `lookci accept`, or Accept in `lookci review --serve` (D27). No MCP tool does (D11). ⚠️ An agent with shell access *can* run `lookci accept` or post to the served page; local mode is a convenience, **CI + portal is the enforcement point.** The agent skill tells agents never to run it.
 - `.lookci/runs/` is gitignored; `.lookci/baselines/` is gitignored in M1 too (M2 moves baselines to the portal; teams who want them in git can un-ignore).
 
 ### 1.3 Portal mode (M2)

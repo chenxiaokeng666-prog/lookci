@@ -70,7 +70,7 @@ export const mcpMd = () => `# lookci MCP
 
 > ${CANONICAL}
 
-Your agent checks its own UI. Only you accept it. Two lanes: the agent lane (agent, \`lookci mcp\`, simulator) produces a run; the human lane (you read the run, run \`lookci accept\`) is the only way baselines change. No MCP tool approves.
+Your agent checks its own UI. Only you accept it. Two lanes: the agent lane (agent, \`lookci mcp\`, simulator) produces a run; the human lane (you read the run, then run \`lookci accept\` or click Accept in \`lookci review --serve\`) is the only way baselines change. No MCP tool approves.
 
 ## Setup
 
