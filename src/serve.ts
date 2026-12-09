@@ -95,10 +95,10 @@ export function serveReview(o: ServeOptions): Promise<Served> {
         busy = false;
         return json(res, 500, { error: (e as Error).message });
       }
-      res.on("finish", () => {
-        close();
-        finish({ decision, lines });
-      });
+      // The decision is on disk: settle once the answer is sent, or now if the browser already dropped the connection.
+      const settle = () => { close(); finish({ decision, lines }); };
+      if (!res.socket || res.socket.destroyed) settle();
+      else res.on("close", settle);
       return json(res, 200, { lines });
     }
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "GET only");

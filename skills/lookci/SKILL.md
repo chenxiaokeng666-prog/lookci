@@ -23,7 +23,7 @@ Read `mode:` in `lookci.yml`. The user's words win: "review mode" is `review`, "
    - A skipped check: say why and resolve it before calling the run clean.
 5. **Act** per mode below.
 6. **Intended change:** a screen that changed on purpose gets `explain_intent {screen, note}` with one sentence a reviewer can check against the image ("Save renamed to Submit per issue #12").
-7. **Close** with exactly: "Baselines unchanged. When you're happy, run `lookci accept` (human only)." When you have a shell, offer the review page instead: run `lookci review --serve --run <id>` in the background, give the human the printed URL, and wait for it to exit. Its `declined: <screen> — <note>` lines are fix requests: act on them like task-list items; `accepted:` lines are done.
+7. **Close** with exactly: "Baselines unchanged. When you're happy, run `lookci accept` (human only)." When you have a shell, offer the review page instead: run `lookci review --serve --run <id>` in the background, give the human the printed URL, and wait for it to exit. Its `declined: <screen> — <note>` lines are fix requests: act on them like task-list items; `accepted:` lines are done. Never fetch or post to that URL yourself: the decision is the human's.
 
 ## YOLO
 

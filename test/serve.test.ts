@@ -115,3 +115,20 @@ test("serveReview: a failed decide reports the error and keeps waiting", async (
   assert.equal((await post()).status, 200);
   assert.deepEqual((await s.done).lines, ["accepted: home"]);
 });
+
+test("serveReview: settles even when the browser drops the connection while the decision applies", async (t) => {
+  let applied!: () => void;
+  const gate = new Promise<void>((r) => (applied = r));
+  const { s, port, token, origin } = await start(async () => { await gate; return ["accepted: home"]; });
+  t.after(() => s.close());
+  const req = request({ host: "127.0.0.1", port, path: "/decide", method: "POST", headers: { host: `127.0.0.1:${port}`, origin, "x-lookci-token": token, "content-type": "application/json" } });
+  req.on("error", () => {});
+  req.end(JSON.stringify({ accept: ["home"], decline: [] }));
+  await new Promise((r) => setTimeout(r, 50));
+  req.destroy();
+  await new Promise((r) => setTimeout(r, 50));
+  applied();
+  const out = await Promise.race([s.done, new Promise((r) => setTimeout(() => r("hung"), 1000))]);
+  assert.notEqual(out, "hung");
+  assert.deepEqual((out as { lines: string[] }).lines, ["accepted: home"]);
+});
