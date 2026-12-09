@@ -26,6 +26,15 @@ const ld = JSON.stringify({
       <h1 class="mt-4 text-[2rem] sm:text-[2.5rem] font-semibold tracking-[-0.035em] leading-[1.08] text-balance">{guide.title}</h1>
       <p class="answer mt-6">{guide.answer}</p>
 
+      {guide.table && (
+        <div class="table-wrap mt-8">
+          <table>
+            <thead><tr>{guide.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+            <tbody>{guide.table.rows.map(([label, ...cells]) => <tr><th scope="row">{label}</th>{cells.map((c) => <td>{c}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      )}
+
       {guide.sections.map((s) => (
         <section class="mt-10">
           <h2 class="text-[1.25rem] font-semibold tracking-[-0.02em]">{s.h}</h2>
@@ -37,6 +46,15 @@ const ld = JSON.stringify({
           )}
         </section>
       ))}
+
+      {guide.sources && (
+        <section class="mt-10">
+          <h2 class="text-[1.25rem] font-semibold tracking-[-0.02em]">Sources</h2>
+          <ul class="body mt-3 space-y-1 pl-5 list-disc marker:text-[color:var(--fg-subtle)]">
+            {guide.sources.map((src) => <li><a class="more" href={src.url} rel="noopener">{src.label}</a></li>)}
+          </ul>
+        </section>
+      )}
 
       <section class="mt-12">
         <h2 class="text-[1.25rem] font-semibold tracking-[-0.02em]">{guide.promptTitle}</h2>
@@ -60,4 +78,10 @@ const ld = JSON.stringify({
   .body { font-size: 15px; line-height: 1.7; color: var(--fg-muted); text-wrap: pretty; }
   .more { color: var(--fg-muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
   .more:hover { color: var(--fg); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 0.75rem; background-color: var(--surface); }
+  table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 13.5px; line-height: 1.5; }
+  th, td { padding: 0.6rem 0.85rem; text-align: left; vertical-align: top; color: var(--fg-muted); }
+  thead th { color: var(--fg); font-weight: 600; border-bottom: 1px solid var(--border); }
+  tbody tr + tr > * { border-top: 1px solid var(--border); }
+  tbody th { color: var(--fg); font-weight: 500; white-space: nowrap; }
 </style>

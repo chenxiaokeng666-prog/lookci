@@ -118,9 +118,9 @@ Full file: ${REPO}/blob/main/skills/lookci/SKILL.md. Save it as skills/lookci/SK
 export const guideMd = (g: Guide) => `# ${g.title}
 
 ${g.answer}
-
+${g.table ? `\n${[g.table.head, g.table.head.map(() => "---"), ...g.table.rows].map((r) => `| ${r.join(" | ")} |`).join("\n")}\n` : ""}
 ${g.sections.map((s) => `## ${s.h}\n\n${s.p ?? ""}${s.list ? s.list.map((i) => `- ${i}`).join("\n") : ""}`).join("\n\n")}
-
+${g.sources ? `\n## Sources\n\n${g.sources.map((s) => `- [${s.label}](${s.url})`).join("\n")}\n` : ""}
 ## ${g.promptTitle}
 
 ${fence(g.prompt)}

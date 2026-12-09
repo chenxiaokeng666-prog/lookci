@@ -28,6 +28,43 @@ test("init writes a lookci.yml once", async () => {
   assert.equal(run(dir, "init").code, 2);
 });
 
+test("init --agents-md adds one lookci section to AGENTS.md, and running it again changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  const first = run(dir, "init", "--agents-md");
+  assert.equal(first.code, 0, first.out);
+  const once = await readFile(join(dir, "AGENTS.md"), "utf8");
+  assert.match(once, /<!-- lookci:agents-md -->/);
+  assert.match(once, /Never run `lookci accept`/);
+  const again = run(dir, "init", "--agents-md");
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /already/);
+  assert.equal(await readFile(join(dir, "AGENTS.md"), "utf8"), once);
+});
+
+test("init --agents-md appends to an existing CLAUDE.md and keeps its text; plain init never writes it", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+  assert.equal(run(dir, "init").code, 0);
+  await assert.rejects(readFile(join(dir, "AGENTS.md")));
+  await writeFile(join(dir, "CLAUDE.md"), "# My rules\n\nUse tabs.\n");
+  const r = run(dir, "init", "--agents-md");
+  assert.equal(r.code, 0, r.out);
+  const text = await readFile(join(dir, "CLAUDE.md"), "utf8");
+  assert.ok(text.startsWith("# My rules\n\nUse tabs.\n\n<!-- lookci:agents-md -->"), text);
+  await assert.rejects(readFile(join(dir, "AGENTS.md")));
+});
+
+test("init --agents-md with both files picks the one Claude Code reads: CLAUDE.md, unless it imports AGENTS.md", async () => {
+  for (const [claude, target] of [["# Rules\n", "CLAUDE.md"], ["@AGENTS.md\n", "AGENTS.md"]] as const) {
+    const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+    await writeFile(join(dir, "AGENTS.md"), "# Agents\n");
+    await writeFile(join(dir, "CLAUDE.md"), claude);
+    assert.equal(run(dir, "init", "--agents-md").code, 0);
+    const other = target === "AGENTS.md" ? "CLAUDE.md" : "AGENTS.md";
+    assert.match(await readFile(join(dir, target), "utf8"), /<!-- lookci:agents-md -->/, claude);
+    assert.doesNotMatch(await readFile(join(dir, other), "utf8"), /lookci/, claude);
+  }
+});
+
 test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review writes HTML", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
   const store = openStore(join(dir, ".lookci"));

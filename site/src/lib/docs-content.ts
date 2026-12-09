@@ -20,7 +20,7 @@ export const viewer = {
   caption: "review.html: screens grouped by status, baseline and current side by side with a change gutter, and the semantic change list. Press ? for the keys.",
 };
 export const commands: { cmd: string; args: string; desc: string; tag?: string; human?: boolean }[] = [
-  { cmd: "init", args: "", desc: "Write an example lookci.yml" },
+  { cmd: "init", args: "[--agents-md]", desc: "Write an example lookci.yml; --agents-md adds the lookci loop to AGENTS.md or CLAUDE.md" },
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
   { cmd: "diff", args: "[--run <id>] [--json]", desc: "Compare with baselines", tag: "exit 1 on change" },
   { cmd: "review", args: "[--run <id>] [--screens a,b] [--check <names>] [--serve]", desc: "Run the 11 checks, write review.html: a local diff viewer with the change list. --serve opens it on localhost so you accept or decline each screen there" },
