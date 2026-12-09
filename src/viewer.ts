@@ -193,7 +193,7 @@ aside{border-left:1px solid var(--line);padding:6px 16px 16px}aside h2{display:f
 #keys form{text-align:right}
 #stage:fullscreen{background:var(--bg)}
 @media (max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:minmax(0,1fr)}nav{max-height:38vh;border-right:0;border-bottom:1px solid var(--line)}
-#panes{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:none}#gutter{display:none}.pane{height:70vh}
+#panes{flex:none;grid-template-columns:minmax(0,1fr)}#gutter{display:none}.pane{height:70vh}.scroll{touch-action:auto}
 aside{border-left:0;border-top:1px solid var(--line)}}
 #print{display:none}
 @media print{header,main,#keys{display:none}body{display:block;height:auto;overflow:visible;background:#fff;color:#000}#print{display:block}section{break-after:page;break-inside:avoid}.imgs{display:flex;gap:12px}#print img{max-width:30vw;border:1px solid #ccc}figure{margin:0}}`;
@@ -233,8 +233,6 @@ function renderList() {
     const row = el("li", { "aria-current": i === idx ? "page" : null }, cb, a);
     return i && D.screens[i - 1].status === s.status ? [row] : [el("li", { class: "group" }, s.status, el("span", {}, String(count(s.status)))), row];
   }));
-  const cur = $("#screens [aria-current]");
-  if (cur && !narrow.matches) cur.scrollIntoView({ block: "nearest" }); // on narrow it would scroll the whole page
 }
 
 const canvasOf = (id) => $("#" + id + " .canvas");
@@ -279,6 +277,8 @@ function fill(id, img, empty, layers) {
 function show() {
   const s = D.screens[idx];
   renderList();
+  const cur = $("#screens [aria-current]");
+  if (cur && !narrow.matches) cur.scrollIntoView({ block: "nearest" }); // on narrow it would scroll the whole page
   if (!s) { $("#title").textContent = "No screens in this run"; return; }
   // A missing or resized screen has nothing to swipe against: it stays side by side.
   const swipe = mode === "swipe" && s.base && s.cur && !s.sizeMismatch;
@@ -361,7 +361,7 @@ for (const sc of scrolls) {
     }
   });
   sc.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || (e.pointerType === "touch" && narrow.matches)) return; // stacked panes: a swipe scrolls the page
     const x = e.clientX, y = e.clientY, l = sc.scrollLeft, t = sc.scrollTop;
     const move = (m) => { sc.scrollLeft = l - (m.clientX - x); sc.scrollTop = t - (m.clientY - y); };
     sc.setPointerCapture(e.pointerId);
@@ -378,7 +378,6 @@ $("#one").addEventListener("click", () => setZoom(1));
 $("#full").addEventListener("click", fullscreen);
 $("#copy").addEventListener("click", copy);
 $("#help").addEventListener("click", () => $("#keys").showModal());
-narrow.addEventListener("change", () => setZoom(zoom));
 $("#swipe").addEventListener("input", swiped);
 addEventListener("hashchange", fromHash);
 addEventListener("resize", applyZoom);
