@@ -62,14 +62,48 @@ test("change rects: frames in points become percentages of each image; masks and
   assert.deepEqual(s.cur!.masks, [[0, 0, 50, 10]]);
 });
 
-test("the ? sheet lists every key the page script handles", () => {
-  const html = reviewPage(run, []);
-  const sheet = /<dialog id="keys"[\s\S]*?<\/dialog>/.exec(html)?.[0];
-  assert.ok(sheet, "shortcut dialog");
-  const handled = [...html.matchAll(/k === "([^"]+)"/g)].map((m) => m[1]!);
-  assert.ok(handled.includes("?") && handled.includes("j"), "handler keys found");
+test("the ? sheet lists every key the page script handles in that mode", () => {
+  const handled = [...reviewPage(run, []).matchAll(/k === "([^"]+)"/g)].map((m) => m[1]!);
+  assert.ok(handled.includes("?") && handled.includes("j") && handled.includes("a"), "handler keys found");
   const shown = (k: string) => ({ ArrowDown: "↓", ArrowUp: "↑", ArrowLeft: "←", ArrowRight: "→", "=": "+" })[k] ?? k;
-  for (const k of handled) assert.ok(sheet.includes(`<kbd>${shown(k)}</kbd>`), `sheet lists ${k}`);
+  // Offline the page builds an accept command (x, c); served it records decisions (a, d).
+  for (const [html, only, not] of [[reviewPage(run, []), ["x", "c"], ["a", "d"]], [reviewPage(run, [], false, { token: "t" }), ["a", "d"], ["x", "c"]]] as const) {
+    const sheet = /<dialog id="keys"[\s\S]*?<\/dialog>/.exec(html)?.[0];
+    assert.ok(sheet, "shortcut dialog");
+    for (const k of handled) if (!(not as readonly string[]).includes(k)) assert.ok(sheet.includes(`<kbd>${shown(k)}</kbd>`), `sheet lists ${k}`);
+    for (const k of only) assert.ok(sheet.includes(`<kbd>${k}</kbd>`));
+    for (const k of not) assert.ok(!sheet.includes(`<kbd>${k}</kbd>`), `sheet hides ${k}`);
+  }
+});
+
+test("served mode: Accept and Decline replace the terminal block; the token rides in the data", () => {
+  const screens: ViewerScreen[] = [{ result: result("home", "changed", { pixelRatio: 0.1 }), baseline: img("b/home.png"), current: img("home.png") }];
+  const offline = reviewPage(run, screens);
+  const served = reviewPage(run, screens, false, { token: "abc" });
+  assert.match(offline, /<code id="accept">/);
+  assert.doesNotMatch(offline, /id="yes"|id="send"/);
+  assert.equal((data(offline) as { token?: string }).token, undefined);
+  assert.doesNotMatch(served, /<code id="accept">/);
+  assert.match(served, /<button[^>]*id="yes"[^>]*>Accept<\/button>/);
+  assert.match(served, /<button[^>]*id="no"[^>]*>Decline<\/button>/);
+  assert.match(served, /<button[^>]*id="send"[^>]*>Send to agent<\/button>/);
+  assert.match(served, /<textarea[^>]*id="note"[^>]*maxlength="2000"/);
+  assert.equal((data(served) as { token?: string }).token, "abc");
+});
+
+test("theme: a toggle in the header; dark tokens apply under the system setting unless light is picked, and when dark is picked", () => {
+  const html = reviewPage(run, []);
+  assert.match(html, /<button[^>]*id="theme"/);
+  const dark = /:root\[data-theme=dark\]\{([^}]*)\}/.exec(html)?.[1];
+  assert.ok(dark && dark.includes("--bg:#0b0b0c"));
+  assert.ok(html.includes(`@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${dark}}}`));
+  assert.match(html, /localStorage\.getItem\("lookci-theme"\)/);
+});
+
+test("swipe: the divider carries a grip people can drag, by mouse or touch", () => {
+  const html = reviewPage(run, []);
+  assert.match(html, /\.divider\{[^}]*touch-action:none/);
+  assert.match(html, /class: "grip"/);
 });
 
 test("labels from the app under test cannot break out of the embedded JSON or the markup", () => {
@@ -82,7 +116,7 @@ test("labels from the app under test cannot break out of the embedded JSON or th
   }]);
   assert.doesNotMatch(html, /<script>alert/);
   assert.doesNotMatch(html, /<b>/);
-  assert.equal((html.match(/<\/script>/g) ?? []).length, 2); // the data block and the page script
+  assert.equal((html.match(/<\/script>/g) ?? []).length, 3); // the theme setter, the data block and the page script
   const d = data(html);
   assert.equal(d.screens[0]!.changes[0]!.text, `+ button ${JSON.stringify(evil)}`);
   assert.equal(d.screens[0]!.intent, evil);

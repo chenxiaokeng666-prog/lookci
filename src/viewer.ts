@@ -57,8 +57,8 @@ function toData(v: ViewerScreen) {
   };
 }
 
-/** The `?` sheet; the page script's key handler must match (a test checks). */
-const SHORTCUTS: [string[], string][] = [
+/** The `?` sheet; the page script's key handler must match (a test checks). A mode tag limits a row to the offline file or the served page. */
+const SHORTCUTS: [string[], string, ("offline" | "served")?][] = [
   [["j", "↓"], "Next screen"],
   [["k", "↑"], "Previous screen"],
   [["s"], "Side by side ⇄ swipe"],
@@ -67,20 +67,25 @@ const SHORTCUTS: [string[], string][] = [
   [["1"], "Actual size (1:1)"],
   [["+", "-"], "Zoom in, out"],
   [["f"], "Fullscreen"],
-  [["x"], "Tick this screen for accept"],
-  [["c"], "Copy the accept command"],
+  [["x"], "Tick this screen for accept", "offline"],
+  [["c"], "Copy the accept command", "offline"],
+  [["a"], "Accept this screen", "served"],
+  [["d"], "Decline this screen, with a note", "served"],
   [["?"], "Show or hide this sheet"],
 ];
 
-/** `narrowed`: the page shows a `--screens` slice, so the default accept line names those screens instead of the whole run. */
-export function reviewPage(run: { runId: string; fingerprintId: string }, screens: ViewerScreen[], narrowed = false): string {
+/**
+ * `narrowed`: the page shows a `--screens` slice, so the default accept line names those screens instead of the whole run.
+ * `serve`: the page is served by `lookci review --serve` (D27): Accept and Decline buttons post to it instead of building a command.
+ */
+export function reviewPage(run: { runId: string; fingerprintId: string }, screens: ViewerScreen[], narrowed = false, serve?: { token: string }): string {
   const sorted = [...screens].sort(
     (a, b) => ORDER[a.result.status] - ORDER[b.result.status] || (a.result.screen < b.result.screen ? -1 : a.result.screen > b.result.screen ? 1 : 0),
   );
   const data = sorted.map(toData);
   const scope = narrowed ? sorted.map((s) => s.result.screen).sort() : [];
   // `<` escaped: a label containing `</script>` or `<!--` stays inside the data block.
-  const json = JSON.stringify({ runId: run.runId, scope, screens: data }).replace(/</g, "\\u003c");
+  const json = JSON.stringify({ runId: run.runId, scope, screens: data, ...(serve ? { token: serve.token } : {}) }).replace(/</g, "\\u003c");
   const print = data.map((s) => {
     const fig = (src: string | null | undefined, cap: string) => (src ? `<figure><img src="${esc(src)}" alt="${cap}"><figcaption>${cap}</figcaption></figure>` : "");
     const pct = s.pct === null ? "" : ` · ${s.pct.toFixed(2)}%`;
@@ -91,24 +96,32 @@ export function reviewPage(run: { runId: string; fingerprintId: string }, screen
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>lookci review · ${esc(run.runId)}</title>
+<script>try{const t=localStorage.getItem("lookci-theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>${CSS}</style></head>
 <body>
 <header><span class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7"/><rect x="11" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.7" stroke-opacity=".35"/><line x1="12" y1="1" x2="12" y2="23" stroke="var(--green)" stroke-width="1.8" stroke-linecap="round"/></svg>lookci</span><span class="crumb">review</span>
 <span class="run mono" title="fingerprint ${esc(run.fingerprintId)}">${esc(run.runId)}</span><span class="grow"></span>
-<button type="button" id="help" aria-haspopup="dialog" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button></header>
-<dialog id="keys" aria-labelledby="keys-title"><h2 id="keys-title">Keyboard shortcuts</h2><dl>${SHORTCUTS.map(
+<button type="button" id="theme" class="round" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+<button type="button" id="help" class="round" aria-haspopup="dialog" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button></header>
+<dialog id="keys" aria-labelledby="keys-title"><h2 id="keys-title">Keyboard shortcuts</h2><dl>${SHORTCUTS.filter(([, , m]) => !m || m === (serve ? "served" : "offline")).map(
     ([keys, what]) => `<dt>${keys.map((k) => `<kbd>${k}</kbd>`).join(" ")}</dt><dd>${what}</dd>`,
   ).join("")}</dl><p class="muted">Ctrl or ⌘ + scroll zooms; drag pans. Both panes move together.</p>
 <form method="dialog"><button class="ink">Close</button></form></dialog>
 <main>
 <nav aria-label="Screens"><p id="counts"></p><ol id="screens"></ol>
-<div class="accept"><p class="head"><strong>Accept</strong><span class="chip amber">humans only</span></p><p>Run it in a terminal. Tick screens to narrow it.</p>
-<div class="term"><div class="term-bar">terminal</div><code id="accept">${esc(acceptCommand(run.runId, scope))}</code></div><button id="copy" class="ink" type="button">Copy command</button></div></nav>
+${
+  serve
+    ? `<div class="accept served"><p class="head"><strong>Decide</strong><span class="chip amber">humans only</span></p><p id="summary"></p><p id="sendmsg" role="alert"></p><button id="send" class="ink" type="button">Send to agent</button></div>`
+    : `<div class="accept"><p class="head"><strong>Accept</strong><span class="chip amber">humans only</span></p><p>Run it in a terminal. Tick screens to narrow it.</p>
+<div class="term"><div class="term-bar">terminal</div><code id="accept">${esc(acceptCommand(run.runId, scope))}</code></div><button id="copy" class="ink" type="button">Copy command</button></div>`
+}</nav>
 <section id="stage" aria-label="Images">
 <div class="toolbar"><h1 id="title"></h1><span id="meta" class="muted"></span><span class="grow"></span>
+${serve ? `<span class="decide" role="group" aria-label="Decision for this screen"><button type="button" id="yes" aria-pressed="false" title="Accept (a)">Accept</button><button type="button" id="no" aria-pressed="false" title="Decline (d)">Decline</button></span>` : ""}
 <span class="seg" role="group" aria-label="View"><button type="button" data-mode="side" aria-pressed="true">Side by side</button><button type="button" data-mode="swipe" aria-pressed="false">Swipe</button></span>
 <span class="tools" role="group" aria-label="Zoom"><button type="button" id="zout" aria-label="Zoom out">−</button><output id="zoom">Fit</output><button type="button" id="zin" aria-label="Zoom in">+</button>
 <button type="button" id="fit">Fit</button><button type="button" id="one">1:1</button><button type="button" id="full" aria-label="Fullscreen" title="Fullscreen (f)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></span></div>
+${serve ? `<div id="notebox" hidden><textarea id="note" maxlength="2000" rows="2" aria-label="Why decline? The agent reads this note." placeholder="Why decline? The agent reads this note."></textarea></div>` : ""}
 <div id="panes">
 <figure class="pane" id="pb"><figcaption>Baseline</figcaption><div class="scroll" tabindex="-1"><div class="canvas"></div></div></figure>
 <div id="gutter" title="Changed rows: click to jump"></div>
@@ -125,14 +138,17 @@ export function reviewPage(run: { runId: string; fingerprintId: string }, screen
 `;
 }
 
+const DARK = `--bg:#0b0b0c;--surface:#161618;--surface-subtle:#1b1b1e;--well:#18181b;--fg:#ededed;--fg-muted:#a3a3a3;--fg-subtle:#8a8a8a;--border:rgba(255,255,255,.08);--border-strong:rgba(255,255,255,.15);--ring:#ededed;
+--ink:#ededed;--ink-hover:#fff;--ink-fg:#0b0b0c;--ink-inset:rgba(255,255,255,.6);--code-bg:#0e0e10;--red:#f87171;--green:#22c55e;--amber:#fbbf24;--blue:#60a5fa;--blue-bg:rgba(96,165,250,.14);--mask:#c084fc;--mask-bg:rgba(192,132,252,.16);--idle:#5c5c60;
+--shadow-sm:0 1px 2px rgba(0,0,0,.4);--shadow-stage:0 1px 2px rgba(0,0,0,.4),0 14px 36px -14px rgba(0,0,0,.65)`;
+
 const CSS = `:root{color-scheme:light dark;--bg:#fcfcfb;--surface:#fff;--surface-subtle:#f1f1f0;--well:#efefee;--fg:#111111;--fg-muted:#4f4f4f;--fg-subtle:#686868;--border:rgba(17,17,17,.08);--border-strong:rgba(17,17,17,.15);--ring:#111;
 --ink:#111;--ink-hover:#2a2a2a;--ink-fg:#fafafa;--ink-inset:rgba(255,255,255,.14);--code-bg:#111113;--code-fg:#ececec;--code-muted:#9a9a9a;
 --red:#dc2626;--green:#16a34a;--amber:#b45309;--amber-bg:rgba(217,119,6,.1);--amber-border:rgba(217,119,6,.24);--blue:#2563eb;--blue-bg:rgba(37,99,235,.1);--mask:#7c3aed;--mask-bg:rgba(124,58,237,.14);--idle:#a8a8a6;
 --shadow-sm:0 1px 2px rgba(17,17,17,.06);--shadow-stage:0 1px 2px rgba(17,17,17,.04),0 12px 32px -12px rgba(17,17,17,.09);--ease:cubic-bezier(.22,1,.36,1);
 --sans:"Inter Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--mono:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0b0c;--surface:#161618;--surface-subtle:#1b1b1e;--well:#18181b;--fg:#ededed;--fg-muted:#a3a3a3;--fg-subtle:#8a8a8a;--border:rgba(255,255,255,.08);--border-strong:rgba(255,255,255,.15);--ring:#ededed;
---ink:#ededed;--ink-hover:#fff;--ink-fg:#0b0b0c;--ink-inset:rgba(255,255,255,.6);--code-bg:#0e0e10;--red:#f87171;--green:#22c55e;--amber:#fbbf24;--blue:#60a5fa;--blue-bg:rgba(96,165,250,.14);--mask:#c084fc;--mask-bg:rgba(192,132,252,.16);--idle:#5c5c60;
---shadow-sm:0 1px 2px rgba(0,0,0,.4);--shadow-stage:0 1px 2px rgba(0,0,0,.4),0 14px 36px -14px rgba(0,0,0,.65)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${DARK}}}
+:root[data-theme=dark]{${DARK}}html[data-theme=light]{color-scheme:light}html[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 html{font-feature-settings:"cv11","ss01";-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 body{font:13px/1.5 var(--sans);background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
@@ -148,7 +164,12 @@ header{display:flex;gap:10px;align-items:center;height:52px;padding:0 16px;borde
 .brand{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;letter-spacing:-.03em}.brand svg{width:20px;height:20px}
 .crumb{color:var(--fg-subtle);font-size:13.5px}.crumb::before{content:"/";margin-right:10px;color:var(--border-strong)}
 .run{font-size:11.5px;color:var(--fg-muted);padding:3px 8px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface)}
-#help{width:30px;min-height:30px;padding:0;border-radius:50%;font-weight:600;box-shadow:none}
+.round{width:30px;min-height:30px;padding:0;border-radius:50%;font-weight:600;box-shadow:none}
+#theme svg{width:15px;height:15px;vertical-align:middle}#theme .sun,#theme[data-dark=true] .moon{display:none}#theme[data-dark=true] .sun{display:inline}
+.decide{display:inline-flex;gap:6px}#yes[aria-pressed=true]{background:var(--green);color:var(--ink-fg);border-color:transparent}#no[aria-pressed=true]{background:var(--red);color:var(--ink-fg);border-color:transparent}
+#notebox{padding:0 16px 10px}#note{display:block;width:100%;font:13px/1.5 var(--sans);color:var(--fg);background:var(--surface);border:1px solid var(--border-strong);border-radius:.5rem;padding:8px 10px;resize:vertical}
+.mark{flex:none;width:14px;text-align:center;font-weight:700}.mark.accept{color:var(--green)}.mark.decline{color:var(--red)}
+#sendmsg{color:var(--red)}#sendmsg:empty{display:none}#send{width:100%;min-height:32px}.lines{margin:0;padding:0;list-style:none;font:12px/1.6 var(--mono);color:var(--fg-muted);overflow-wrap:anywhere}
 main{flex:1;min-height:0;display:grid;grid-template-columns:248px minmax(0,1fr) 288px}
 nav,aside{min-height:0;overflow:auto}
 nav{display:flex;flex-direction:column;border-right:1px solid var(--border)}
@@ -196,7 +217,10 @@ background:radial-gradient(circle at 1px 1px,var(--border-strong) 1px,transparen
 .canvas{position:relative;flex:none;margin:auto;background:#fff;border-radius:6px;box-shadow:0 0 0 1px var(--border-strong),var(--shadow-stage)}.canvas:not([data-w]){background:none;box-shadow:none}
 .canvas img{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:inherit;user-select:none;-webkit-user-drag:none}
 .canvas img.dim{opacity:.28}.canvas img.mask{filter:drop-shadow(0 0 1px var(--red)) drop-shadow(0 0 1px var(--red))}
-.canvas .divider{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.canvas .divider{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);cursor:ew-resize;touch-action:none;z-index:2}
+.canvas .divider::before{content:"";position:absolute;top:0;bottom:0;left:-17px;width:36px}
+.grip{position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.25);
+background-image:linear-gradient(#555,#555),linear-gradient(#555,#555);background-size:1.5px 10px;background-position:11px 50%,17px 50%;background-repeat:no-repeat}
 .empty{margin:auto;max-width:28ch;padding:24px;color:var(--fg-subtle);text-align:center}
 .hatch{position:absolute;background:repeating-linear-gradient(45deg,var(--mask-bg) 0 3px,transparent 3px 7px);outline:1px dashed var(--mask)}
 .hl>div{position:absolute;outline:2px solid var(--blue);background:var(--blue-bg);border-radius:3px}
@@ -219,7 +243,9 @@ aside{border-left:1px solid var(--border);padding:8px 16px 16px}aside h2{display
 #stage:fullscreen{background:var(--bg)}
 @media (max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:minmax(0,1fr)}nav{max-height:38vh;border-right:0;border-bottom:1px solid var(--border)}
 #panes{flex:none;grid-template-columns:minmax(0,1fr)}#gutter{display:none}.pane{height:70vh}.scroll{touch-action:auto}
-aside{border-left:0;border-top:1px solid var(--border)}.crumb{display:none}}
+aside{border-left:0;border-top:1px solid var(--border)}.crumb{display:none}#note{font-size:16px}
+.served{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;background:var(--bg);box-shadow:0 -8px 24px -12px rgba(0,0,0,.25)}
+.served .head{display:none}.served p{margin:0}.served #sendmsg,.served .lines{grid-column:1/-1}#send{width:auto}body:has(.served){padding-bottom:84px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #print{display:none}
 @media print{header,main,#keys{display:none}body{display:block;height:auto;overflow:visible;background:#fff;color:#000}#print{display:block}section{break-after:page;break-inside:avoid}.imgs{display:flex;gap:12px}#print img{max-width:30vw;border:1px solid #ccc}figure{margin:0}}`;
@@ -238,7 +264,8 @@ const rect = (r, cls) => el("div", { class: cls, style: "left:" + r[0] + "%;top:
 const pctText = (p) => (p === null ? "" : p > 0 && p < 0.01 ? "<0.01%" : p.toFixed(2) + "%");
 const scrolls = [...document.querySelectorAll(".scroll")];
 const picked = new Set();
-let idx = 0, zoom = 0, mode = "side"; // zoom 0 = fit
+const served = Boolean(D.token), decided = new Map(); // served: key -> { v: "accept" | "decline", note }
+let idx = 0, zoom = 0, mode = "side", dragged = false, sent = false; // zoom 0 = fit
 const narrow = matchMedia("(max-width:900px)");
 
 const acceptLine = () => {
@@ -247,14 +274,59 @@ const acceptLine = () => {
 };
 const tick = (key, on) => { on ? picked.add(key) : picked.delete(key); $("#accept").textContent = acceptLine(); renderList(); };
 
+function decide(v) {
+  const s = D.screens[idx];
+  if (!s || sent) return;
+  const d = decided.get(s.key);
+  if (d && d.v === v) decided.delete(s.key);
+  else decided.set(s.key, { v, note: d ? d.note : "" });
+  $("#sendmsg").textContent = "";
+  renderList();
+  syncDecision();
+  if (v === "decline" && decided.has(s.key)) $("#note").focus();
+}
+function syncDecision() {
+  if (!served) return;
+  const s = D.screens[idx], d = s && decided.get(s.key);
+  $("#yes").setAttribute("aria-pressed", String(Boolean(d && d.v === "accept")));
+  $("#no").setAttribute("aria-pressed", String(Boolean(d && d.v === "decline")));
+  $("#notebox").hidden = !(d && d.v === "decline");
+  $("#note").value = d && d.v === "decline" ? d.note : "";
+  if (sent) return;
+  const n = (v) => [...decided.values()].filter((x) => x.v === v).length;
+  $("#summary").textContent = n("accept") + " accepted, " + n("decline") + " declined, " + (D.screens.length - decided.size) + " left as they are";
+}
+async function send() {
+  const msg = $("#sendmsg");
+  if (!decided.size) { msg.textContent = "Accept or decline at least one screen first."; return; }
+  const body = { accept: [], decline: [] };
+  for (const [screen, d] of decided) d.v === "accept" ? body.accept.push(screen) : body.decline.push({ screen, note: d.note });
+  $("#send").disabled = true;
+  msg.textContent = "";
+  try {
+    const r = await fetch("/decide", { method: "POST", headers: { "content-type": "application/json", "x-lookci-token": D.token }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "lookci answered " + r.status);
+    sent = true;
+    for (const b of [$("#yes"), $("#no"), $("#note")]) b.disabled = true;
+    $(".served").replaceChildren(el("p", {}, el("strong", {}, "Sent to the agent")), el("p", {}, "You can close this tab."), el("ul", { class: "lines" }, ...(j.lines || []).map((l) => el("li", {}, l))));
+  } catch (e) {
+    msg.textContent = e instanceof TypeError ? "Could not reach lookci. Is the review command still running?" : e.message;
+    $("#send").disabled = false;
+  }
+}
+
 const count = (st) => D.screens.filter((s) => s.status === st).length;
 const STATUSES = ["changed", "new", "missing", "unchanged"];
 $("#counts").replaceChildren(...STATUSES.filter(count).map((st) => el("span", { class: "c " + st }, el("i", { class: "dot " + st }), count(st) + " " + st)));
 function renderList() {
   // Screens arrive sorted by status, so a header starts each status group.
   $("#screens").replaceChildren(...D.screens.flatMap((s, i) => {
-    const cb = el("input", { type: "checkbox", checked: picked.has(s.key), "aria-label": "Include " + s.key + " in the accept command" });
-    cb.addEventListener("change", () => tick(s.key, cb.checked));
+    const d = decided.get(s.key);
+    const cb = served
+      ? el("span", { class: "mark " + (d ? d.v : ""), "aria-label": d ? (d.v === "accept" ? "Accepted" : "Declined") : null }, d ? (d.v === "accept" ? "✓" : "✕") : "")
+      : el("input", { type: "checkbox", checked: picked.has(s.key), "aria-label": "Include " + s.key + " in the accept command" });
+    if (!served) cb.addEventListener("change", () => tick(s.key, cb.checked));
     const a = el("a", { href: "#" + encodeURIComponent(s.key), title: s.key + " · " + s.status }, el("i", { class: "dot " + s.status }), el("span", { class: "name" }, s.key), el("span", { class: "pct" }, s.status === "unchanged" ? "" : pctText(s.pct)));
     const row = el("li", { "aria-current": i === idx ? "page" : null }, cb, a);
     return i && D.screens[i - 1].status === s.status ? [row] : [el("li", { class: "group" }, s.status[0].toUpperCase() + s.status.slice(1), el("span", {}, String(count(s.status)))), row];
@@ -316,12 +388,13 @@ function show() {
   fill("pb", s.base, "No baseline: new screen", s.base ? [el("img", { src: s.base.src, alt: "Baseline of " + s.key, draggable: "false" })] : []);
   const cur = s.cur && el("img", { src: s.cur.src, alt: "Current capture of " + s.key, draggable: "false", class: diff ? "dim" : null });
   const layers = !s.cur ? [] : swipe
-    ? [el("img", { src: s.base.src, alt: "", draggable: "false" }), cur, el("div", { class: "divider" })]
+    ? [el("img", { src: s.base.src, alt: "", draggable: "false" }), cur, divider()]
     : [cur, diff ? el("img", { src: s.cur.mask, alt: "Changed pixels", class: "mask", draggable: "false" }) : null].filter(Boolean);
   fill("pc", s.cur, "Not captured in this run: accepting removes its baseline", layers);
   $("#swipe").hidden = !swipe;
   $("#swipe").disabled = !swipe;
   if (swipe) swiped();
+  syncDecision();
   $("#gutter").replaceChildren(...(s.cur ? s.cur.bands : []).map(([t, h]) => {
     const b = el("button", { type: "button", class: "band", style: "top:" + t + "%;height:" + h + "%", "aria-label": "Jump to change at " + Math.round(t) + "% down" });
     b.addEventListener("click", () => scrollToPct(t + h / 2));
@@ -352,6 +425,21 @@ function highlight(c) {
     const hl = $("#" + id + " .hl");
     if (hl) hl.replaceChildren(...rs.map((r) => rect(r, "")));
   }
+}
+const swipeTo = (canvas, x) => { const r = canvas.getBoundingClientRect(); $("#swipe").value = Math.round(((x - r.left) / r.width) * 100); swiped(); };
+function divider() {
+  // The line itself drags, by mouse or touch, on any screen width; the grip shows it can.
+  const d = el("div", { class: "divider" }, el("span", { class: "grip", "aria-hidden": "true" }));
+  d.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const at = (m) => swipeTo(d.parentElement, m.clientX);
+    d.setPointerCapture(e.pointerId);
+    d.addEventListener("pointermove", at);
+    d.addEventListener("lostpointercapture", () => d.removeEventListener("pointermove", at), { once: true });
+  });
+  return d;
 }
 function swiped() {
   const v = $("#swipe").value, c = canvasOf("pc"), imgs = c.querySelectorAll("img");
@@ -387,12 +475,20 @@ for (const sc of scrolls) {
     }
   });
   sc.addEventListener("pointerdown", (e) => {
+    dragged = false;
     if (e.button !== 0 || (e.pointerType === "touch" && narrow.matches)) return; // stacked panes: a swipe scrolls the page
     const x = e.clientX, y = e.clientY, l = sc.scrollLeft, t = sc.scrollTop;
-    const move = (m) => { sc.scrollLeft = l - (m.clientX - x); sc.scrollTop = t - (m.clientY - y); };
+    const move = (m) => { if (Math.abs(m.clientX - x) + Math.abs(m.clientY - y) > 4) dragged = true; sc.scrollLeft = l - (m.clientX - x); sc.scrollTop = t - (m.clientY - y); };
     sc.setPointerCapture(e.pointerId);
     sc.addEventListener("pointermove", move);
     sc.addEventListener("lostpointercapture", () => sc.removeEventListener("pointermove", move), { once: true });
+  });
+  // Swipe mode: a click or tap on the image moves the line there (a pan is not a click).
+  sc.addEventListener("click", (e) => {
+    // A mouse press captures the pointer, so the click lands on the pane, not the image: hit-test the canvas box.
+    const c = sc.querySelector(".canvas"), r = c && c.getBoundingClientRect();
+    const inside = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!dragged && inside && c.querySelector(".divider")) swipeTo(c, e.clientX);
   });
   sc.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.01)); } }, { passive: false });
 }
@@ -402,8 +498,30 @@ $("#zout").addEventListener("click", () => zoomBy(0.8));
 $("#fit").addEventListener("click", () => setZoom(0));
 $("#one").addEventListener("click", () => setZoom(1));
 $("#full").addEventListener("click", fullscreen);
-$("#copy").addEventListener("click", copy);
+if (served) {
+  $("#yes").addEventListener("click", () => decide("accept"));
+  $("#no").addEventListener("click", () => decide("decline"));
+  $("#note").addEventListener("input", () => { const d = decided.get(D.screens[idx].key); if (d) d.note = $("#note").value; });
+  $("#send").addEventListener("click", send);
+  addEventListener("beforeunload", (e) => { if (decided.size && !sent) e.preventDefault(); });
+} else $("#copy").addEventListener("click", copy);
 $("#help").addEventListener("click", () => $("#keys").showModal());
+const sysDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? "dark" : "light")) === "dark";
+function syncTheme() {
+  const b = $("#theme"), label = "Switch to " + (isDark() ? "light" : "dark") + " mode";
+  b.dataset.dark = String(isDark());
+  b.setAttribute("aria-label", label);
+  b.title = label;
+}
+$("#theme").addEventListener("click", () => {
+  const t = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("lookci-theme", t); } catch {}
+  syncTheme();
+});
+sysDark.addEventListener("change", syncTheme);
+syncTheme();
 $("#swipe").addEventListener("input", swiped);
 addEventListener("hashchange", fromHash);
 addEventListener("resize", applyZoom);
@@ -423,8 +541,10 @@ addEventListener("keydown", (e) => {
   else if (k === "+" || k === "=") zoomBy(1.25);
   else if (k === "-") zoomBy(0.8);
   else if (k === "f") fullscreen();
-  else if (k === "x" && s) tick(s.key, !picked.has(s.key));
-  else if (k === "c") copy();
+  else if (k === "x" && !served && s) tick(s.key, !picked.has(s.key));
+  else if (k === "c" && !served) copy();
+  else if (k === "a" && served) decide("accept");
+  else if (k === "d" && served) decide("decline");
   else return;
   e.preventDefault();
 });

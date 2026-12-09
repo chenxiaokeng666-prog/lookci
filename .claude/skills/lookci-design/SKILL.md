@@ -20,7 +20,7 @@ lookci reviews frontends, so its own UI is the proof of taste. One language, two
 5. **Screens sit on a well.** Captures render on the dotted `--well` stage with a hairline ring and `--shadow-stage`; the image is the hero, chrome recedes around it.
 6. **Words name what happens.** Buttons say the action ("Copy command"), notes say what the thing is ("Hatched: determinism masks, ignored by the diff"). Errors state cause and fix.
 7. **Motion answers input only**: press scale, hover tint, 160ms with `--ease-out`, and nothing under `prefers-reduced-motion`.
-8. **Quality floor**: light and dark from the system, visible `--ring` focus, works at 390px with no horizontal scroll, the viewer stays one offline file (no web fonts, no CDN).
+8. **Quality floor**: light and dark from the system, visible `--ring` focus, works at 390px with no horizontal scroll, the viewer stays one self-contained file (no web fonts, no CDN) that works offline and served (`review --serve`, D27).
 
 ## Check before done
 

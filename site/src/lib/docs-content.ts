@@ -23,7 +23,7 @@ export const commands: { cmd: string; args: string; desc: string; tag?: string; 
   { cmd: "init", args: "", desc: "Write an example lookci.yml" },
   { cmd: "capture", args: "[--screens a,b] [--affected <ref>]", desc: "Run flows, store PNG + a11y tree" },
   { cmd: "diff", args: "[--run <id>] [--json]", desc: "Compare with baselines", tag: "exit 1 on change" },
-  { cmd: "review", args: "[--run <id>] [--screens a,b] [--check <names>]", desc: "Run the 11 checks, write review.html: a local diff viewer with the change list" },
+  { cmd: "review", args: "[--run <id>] [--screens a,b] [--check <names>] [--serve]", desc: "Run the 11 checks, write review.html: a local diff viewer with the change list. --serve opens it on localhost so you accept or decline each screen there" },
   { cmd: "audit", args: "[--run <id>] [--json]", desc: "Labels, 44×44 pt targets, truncated text", tag: "exit 1 on finding" },
   { cmd: "accept", args: "[--run <id>] [--screen a,b]", desc: "Promote a run to baseline", human: true },
   { cmd: "mcp", args: "", desc: "MCP server on stdio for agents" },

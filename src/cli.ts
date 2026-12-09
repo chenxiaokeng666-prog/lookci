@@ -13,6 +13,7 @@ import { annotatedScreen, formatReview, reviewRun, type Check, type Finding } fr
 import type { A11yNode } from "./a11y.ts";
 import { changeMask } from "./pixel.ts";
 import { auditRun, compareRun, maskRects, openStore, pixelScale, pngWidth, runLabel, type Store } from "./store.ts";
+import { serveReview } from "./serve.ts";
 import { reviewPage, type ViewerScreen } from "./viewer.ts";
 
 const USAGE = `Usage: lookci <command> [options]
@@ -24,6 +25,8 @@ const USAGE = `Usage: lookci <command> [options]
   review [--run <id>] [--screens a,b] [--check a11y,copy,layout,pixel,insets,clipped,overlap,contrast,
                                 emoji-icon,placeholder-copy,vague-error]
                                      print findings, write a local HTML review page
+          [--serve]                  serve the page on 127.0.0.1 and wait for a human to accept or
+                                     decline each screen there; prints the decision (exit 1 on any decline)
   audit [--run <id>] [--json]        accessibility audit (exit 1 on findings)
   accept [--run <id>] [--screen a,b] accept screens as the new baseline (humans only)
   mcp                                MCP server on stdio, for coding agents
@@ -36,7 +39,7 @@ const OPTIONS = {
   init: {},
   capture: { screens: str, affected: str, platform: str, device: str, variant: str },
   diff: { run: str, json: { type: "boolean" as const } },
-  review: { run: str, screens: str, check: str },
+  review: { run: str, screens: str, check: str, serve: { type: "boolean" as const } },
   audit: { run: str, json: { type: "boolean" as const } },
   accept: { run: str, screen: str },
   mcp: {},
@@ -46,7 +49,9 @@ const EXAMPLE = new URL("../examples/lookci.yml", import.meta.url);
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
-async function review(store: Store, config: Config | undefined, runId: string | undefined, screens: string[] | undefined, findings: Finding[]): Promise<string> {
+type Reviewed = { file: string; dir: string; run: Awaited<ReturnType<typeof compareRun>>["run"]; screensData: ViewerScreen[]; narrowed: boolean };
+
+async function review(store: Store, config: Config | undefined, runId: string | undefined, screens: string[] | undefined, findings: Finding[]): Promise<Reviewed> {
   const { run, results: all } = await compareRun(store, { runId, masks: config?.determinism.masks, tolerance: config?.determinism.tolerance });
   const results = screens?.length ? all.filter((r) => screens.includes(r.screen)) : all;
   const intent = await store.readIntent(run.runId);
@@ -95,10 +100,33 @@ async function review(store: Store, config: Config | undefined, runId: string | 
     }
     screensData.push(s);
   }
-  const html = reviewPage(run, screensData, Boolean(screens?.length));
+  const narrowed = Boolean(screens?.length);
   const file = join(dir, "review.html");
-  await writeFile(file, html);
-  return file;
+  await writeFile(file, reviewPage(run, screensData, narrowed));
+  return { file, dir, run, screensData, narrowed };
+}
+
+// D27: the human decides in the served page; accepts go through the same planAccept/applyAccept as `lookci accept`.
+async function serve(store: Store, r: Reviewed): Promise<number> {
+  const srcs = r.screensData.flatMap((s) => [s.baseline?.src, s.current?.src, s.current?.mask, s.annotated]).filter((x): x is string => Boolean(x));
+  const served = await serveReview({
+    dir: r.dir,
+    srcs,
+    screens: r.screensData.map((s) => s.result.screen),
+    page: (token) => reviewPage(r.run, r.screensData, r.narrowed, { token }),
+    decide: async (d) => {
+      const plan = d.accept.length ? await store.planAccept(r.run.runId, d.accept) : { accepted: [], removed: [] };
+      if ("meta" in plan) await store.applyAccept(plan);
+      await writeFile(join(r.dir, "decision.json"), JSON.stringify({ decidedAt: new Date().toISOString(), accepted: plan.accepted, removed: plan.removed, declined: d.decline }, null, 2));
+      const lines = [...plan.accepted.map((s) => `accepted: ${s}`), ...plan.removed.map((s) => `removed baseline: ${s}`)];
+      lines.push(...d.decline.map(({ screen, note }) => `declined: ${screen} — ${note || "(no note)"}`));
+      return lines;
+    },
+  });
+  console.log(`Review waiting at ${served.url}: accept or decline there; this command exits with the decision.`);
+  const { decision, lines } = await served.done;
+  for (const line of lines) console.log(line);
+  return decision.decline.length ? 1 : 0;
 }
 
 async function main(argv: string[]): Promise<number | "serving"> {
@@ -109,7 +137,7 @@ async function main(argv: string[]): Promise<number | "serving"> {
   }
   // Per-command options: a flag from another command (accept --screens) is an error, never ignored.
   const { values } = parseArgs({ args: rest, options: OPTIONS[cmd as keyof typeof OPTIONS] }) as {
-    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean };
+    values: Partial<Record<"run" | "screens" | "screen" | "affected" | "check" | "platform" | "device" | "variant", string>> & { json?: boolean; serve?: boolean };
   };
   const list = (s?: string) => s?.split(",").map((x) => x.trim()).filter(Boolean);
   const store = openStore();
@@ -157,14 +185,16 @@ async function main(argv: string[]): Promise<number | "serving"> {
       const config = await optionalConfig();
       const screens = list(values.screens);
       const checks = list(values.check);
-      const files: string[] = [];
+      const pages: Reviewed[] = [];
+      // shortcut: --serve takes one run, so a matrix capture needs --run; serve every run on one page when people ask.
+      if (values.serve && (await store.targetRuns(values.run)).length > 1) throw new Error("--serve reviews one run: pass --run <id>");
       console.log(await perRun(store, values.run, async (run) => {
         const r = await reviewRun(store, { runId: run.runId, masks: config?.determinism.masks, allow: config?.style.allow, screens, checks: checks as Check[] | undefined });
-        files.push(await review(store, config, r.runId, screens, r.findings));
+        pages.push(await review(store, config, r.runId, screens, r.findings));
         return formatReview(r.findings, r.skipped, r.partial, r);
       }));
-      for (const file of files) console.log(`Wrote ${file}`);
-      return 0;
+      for (const { file } of pages) console.log(`Wrote ${file}`);
+      return values.serve ? serve(store, pages[0]!) : 0;
     }
     case "audit": {
       const audits = [];
