@@ -3,7 +3,6 @@
 import { constants } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { capture } from "./capture.ts";
@@ -16,7 +15,7 @@ import { auditRun, compareRun, openStore, runLabel, type Store } from "./store.t
 
 const USAGE = `Usage: lookci <command> [options]
 
-  init [--agents-md]                 write an example lookci.yml; --agents-md adds the lookci loop to AGENTS.md
+  init [--agents-md]                 write an example lookci.yml; --agents-md adds the lookci loop to AGENTS.md or CLAUDE.md
   capture [--screens a,b] [--affected <git-ref>] [--platform ios|android] [--device <name>] [--variant default|largeText|dark]
                                      run flows on each configured device in turn, store screens
   diff [--run <id>] [--json]         compare with baselines (exit 1 on any change); no --run covers every run of the latest capture
@@ -43,10 +42,6 @@ const OPTIONS = {
 
 const EXAMPLE = new URL("../examples/lookci.yml", import.meta.url);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const ask = async (q: string) => {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try { return /^y(es)?$/i.test((await rl.question(q)).trim()); } finally { rl.close(); }
-};
 const optionalConfig = () =>
   loadConfig().catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
 
@@ -117,10 +112,8 @@ async function main(argv: string[]): Promise<number | "serving"> {
         throw e.code === "EEXIST" ? new Error("lookci.yml already exists") : e;
       });
       if (wrote) console.log("Wrote lookci.yml. Edit app, flows and device, then run `lookci capture`.");
-      // Never writes AGENTS.md unasked: the flag, or a yes at the prompt (terminals only).
-      if (agentsMd || (process.stdin.isTTY && (await ask("Add a short lookci section to AGENTS.md so your agent runs the review loop? [y/N] ")))) {
-        console.log(await addAgentsSection(process.cwd()));
-      } else console.log("Tip: `lookci init --agents-md` adds the lookci loop to AGENTS.md.");
+      // No prompt: agents run init in pseudo-terminals and would hang on one.
+      console.log(agentsMd ? await addAgentsSection(process.cwd()) : "Tip: `lookci init --agents-md` adds the lookci loop to AGENTS.md or CLAUDE.md.");
       return 0;
     }
     case "capture": {

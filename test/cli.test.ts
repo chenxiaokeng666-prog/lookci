@@ -53,6 +53,18 @@ test("init --agents-md appends to an existing CLAUDE.md and keeps its text; plai
   await assert.rejects(readFile(join(dir, "AGENTS.md")));
 });
 
+test("init --agents-md with both files picks the one Claude Code reads: CLAUDE.md, unless it imports AGENTS.md", async () => {
+  for (const [claude, target] of [["# Rules\n", "CLAUDE.md"], ["@AGENTS.md\n", "AGENTS.md"]] as const) {
+    const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
+    await writeFile(join(dir, "AGENTS.md"), "# Agents\n");
+    await writeFile(join(dir, "CLAUDE.md"), claude);
+    assert.equal(run(dir, "init", "--agents-md").code, 0);
+    const other = target === "AGENTS.md" ? "CLAUDE.md" : "AGENTS.md";
+    assert.match(await readFile(join(dir, target), "utf8"), /<!-- lookci:agents-md -->/, claude);
+    assert.doesNotMatch(await readFile(join(dir, other), "utf8"), /lookci/, claude);
+  }
+});
+
 test("diff exits 1 on changes, accept re-baselines, then diff exits 0; review writes HTML", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lookci-cli-"));
   const store = openStore(join(dir, ".lookci"));

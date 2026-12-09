@@ -17,13 +17,13 @@ After changing anything a user can see (UI code, styles, copy, layout, assets), 
 Setup and tools: https://ychetra.github.io/lookci/docs/mcp/
 `;
 
-/** Appends SECTION to AGENTS.md (or CLAUDE.md when only that exists). Returns what happened. */
+/** Appends SECTION to the file the agent reads: CLAUDE.md when it exists and doesn't import AGENTS.md (Claude Code reads only CLAUDE.md), else AGENTS.md. Returns what happened. */
 export async function addAgentsSection(dir: string): Promise<string> {
   const read = (f: string) => readFile(join(dir, f), "utf8").catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
   const [agents, claude] = [await read("AGENTS.md"), await read("CLAUDE.md")];
   const done = [["AGENTS.md", agents], ["CLAUDE.md", claude]].find(([, text]) => text?.includes(MARKER));
   if (done) return `${done[0]} already has the lookci section.`;
-  const [file, text] = agents === undefined && claude !== undefined ? ["CLAUDE.md", claude] : ["AGENTS.md", agents];
+  const [file, text] = claude !== undefined && !claude.includes("@AGENTS.md") ? ["CLAUDE.md", claude] : ["AGENTS.md", agents];
   await writeFile(join(dir, file), text ? `${text.trimEnd()}\n\n${SECTION}` : SECTION);
   return `Added the lookci section to ${file}.`;
 }
